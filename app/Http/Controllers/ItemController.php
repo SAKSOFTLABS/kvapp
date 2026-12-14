@@ -15,7 +15,17 @@ class ItemController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Item::with('mainStock');
+        $query = Item::with('mainStock')
+            ->withCount([
+                'stockTransfers',
+                'serviceItems',
+                'stockTransactions as active_stock_transactions_count' => function ($q) {
+                    $q->where('transaction_type', '!=', 'opening');
+                },
+                'staffStocks as active_staff_stocks_count' => function ($q) {
+                    $q->where('quantity', '>', 0);
+                },
+            ]);
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -99,21 +109,82 @@ class ItemController extends Controller
     {
         $item = Item::findOrFail($id);
 
-        // Check if item has transactions or stock
-        $transferCount = $item->stockTransfers()->count();
-        $serviceCount = $item->serviceItems()->count();
-
-        if ($transferCount > 0 || $serviceCount > 0) {
-            return back()->with('error', 'Cannot delete item because it has associated transaction records.');
+        if ($item->hasActiveTransactions()) {
+            return back()->with('error', "Cannot delete item '{$item->item_name}' ({$item->item_code}) because it has active transaction records.");
         }
 
         DB::transaction(function () use ($item) {
+            $item->stockTransactions()->delete();
+            $item->staffStocks()->delete();
             $item->mainStock()->delete();
             $item->delete();
-            ActivityLogService::log('DELETE_ITEM', "Deleted item {$item->item_name}");
+            ActivityLogService::log('DELETE_ITEM', "Deleted item {$item->item_name} ({$item->item_code})");
         });
 
         return redirect()->route('items.index')->with('success', 'Item deleted successfully.');
+    }
+
+    public function bulkDestroy(Request $request)
+    {
+        $validated = $request->validate([
+            'item_ids' => 'required|array|min:1',
+            'item_ids.*' => 'integer|exists:items,id',
+        ], [
+            'item_ids.required' => 'Please select at least one item to delete.',
+            'item_ids.min' => 'Please select at least one item to delete.',
+        ]);
+
+        $items = Item::whereIn('id', $validated['item_ids'])->get();
+
+        $deletedItems = [];
+        $skippedItems = [];
+
+        DB::transaction(function () use ($items, &$deletedItems, &$skippedItems) {
+            foreach ($items as $item) {
+                if ($item->hasActiveTransactions()) {
+                    $skippedItems[] = "{$item->item_name} ({$item->item_code})";
+                    continue;
+                }
+
+                $deletedItems[] = "{$item->item_name} ({$item->item_code})";
+                $item->stockTransactions()->delete();
+                $item->staffStocks()->delete();
+                $item->mainStock()->delete();
+                $item->delete();
+            }
+
+            if (count($deletedItems) > 0) {
+                ActivityLogService::log(
+                    'BULK_DELETE_ITEMS',
+                    'Bulk deleted ' . count($deletedItems) . ' item(s): ' . implode(', ', array_slice($deletedItems, 0, 10)) . (count($deletedItems) > 10 ? ' ...' : '')
+                );
+            }
+        });
+
+        $deletedCount = count($deletedItems);
+        $skippedCount = count($skippedItems);
+
+        $formatSkipped = function (array $list, int $total): string {
+            $preview = implode(', ', array_slice($list, 0, 5));
+            if ($total > 5) {
+                $preview .= ' and ' . ($total - 5) . ' more';
+            }
+            return $preview;
+        };
+
+        if ($deletedCount > 0 && $skippedCount > 0) {
+            return redirect()->back()
+                ->with('success', "Successfully deleted {$deletedCount} item(s).")
+                ->with('warning', "Skipped {$skippedCount} item(s) with active transactions: " . $formatSkipped($skippedItems, $skippedCount) . '.');
+        }
+
+        if ($deletedCount > 0) {
+            return redirect()->back()
+                ->with('success', "Successfully deleted {$deletedCount} selected item(s).");
+        }
+
+        return redirect()->back()
+            ->with('error', "No items were deleted. All {$skippedCount} selected item(s) have active transactions and were skipped: " . $formatSkipped($skippedItems, $skippedCount) . '.');
     }
 
     public function exportCsv()

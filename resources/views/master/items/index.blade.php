@@ -43,11 +43,44 @@
     </form>
 </div>
 
+<!-- Bulk Delete Action Bar (Hidden until items are selected) -->
+<div id="bulkActionBar" class="kv-card mb-3 p-3 border border-danger border-opacity-50 bg-danger-subtle bg-opacity-25 d-none no-print">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-danger rounded-pill px-3 py-2 fs-7">
+                <i class="bi bi-check2-square me-1"></i> <span id="selectedCountBadge">0</span> Selected
+            </span>
+            <span id="bulkSkippedInfo" class="small text-warning-emphasis fw-semibold d-none">
+                <i class="bi bi-shield-exclamation me-1"></i>
+                <span id="skippedCountText">0</span> with active transactions will be skipped automatically.
+            </span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" id="clearSelectionBtn" class="btn btn-outline-secondary btn-sm rounded-3">
+                <i class="bi bi-x-lg me-1"></i> Clear Selection
+            </button>
+            <button type="button" id="bulkDeleteBtn" class="btn btn-danger btn-sm rounded-3 fw-bold">
+                <i class="bi bi-trash-fill me-1"></i> Delete Selected (<span id="deletableCountText">0</span>)
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Hidden Form for Bulk Delete (kept outside table to avoid nested forms) -->
+<form id="bulkDeleteForm" action="{{ route('items.bulk-destroy') }}" method="POST" class="d-none">
+    @csrf
+    @method('DELETE')
+    <div id="bulkDeleteInputs"></div>
+</form>
+
 <!-- Items Table -->
 <div class="kv-table-wrapper">
     <table class="kv-table">
         <thead>
             <tr>
+                <th class="text-center no-print" style="width: 42px;">
+                    <input type="checkbox" class="form-check-input" id="selectAllItems" title="Select / Deselect All Items on This Page" style="cursor: pointer;">
+                </th>
                 <th>Code</th>
                 <th>Item Name</th>
                 <th>Opening Stock</th>
@@ -60,10 +93,31 @@
         </thead>
         <tbody>
             @forelse($items as $item)
-            <tr>
+            @php
+                $hasActiveTx = ($item->stock_transfers_count > 0)
+                    || ($item->service_items_count > 0)
+                    || ($item->active_stock_transactions_count > 0)
+                    || ($item->active_staff_stocks_count > 0);
+            @endphp
+            <tr data-item-row="{{ $item->id }}">
+                <td class="text-center no-print">
+                    <input type="checkbox"
+                           class="form-check-input item-checkbox"
+                           value="{{ $item->id }}"
+                           data-has-tx="{{ $hasActiveTx ? '1' : '0' }}"
+                           title="{{ $hasActiveTx ? 'Has active transactions (will be skipped on bulk delete)' : 'Select item for bulk delete' }}"
+                           style="cursor: pointer;">
+                </td>
                 <td><span class="badge bg-secondary-subtle text-secondary font-monospace fs-7">{{ $item->item_code }}</span></td>
                 <td>
-                    <div class="fw-bold">{{ $item->item_name }}</div>
+                    <div class="fw-bold d-flex align-items-center gap-1 flex-wrap">
+                        <span>{{ $item->item_name }}</span>
+                        @if($hasActiveTx)
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-normal no-print" style="font-size: 0.65rem;" title="This item has active stock/transfer/service transactions and will be skipped during bulk delete">
+                                <i class="bi bi-lock-fill me-1"></i>In Use
+                            </span>
+                        @endif
+                    </div>
                     @if($item->description)
                     <div class="text-muted small">{{ Str::limit($item->description, 45) }}</div>
                     @endif
@@ -92,8 +146,8 @@
                     <form action="{{ route('items.destroy', $item->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this item?')">
                         @csrf
                         @method('DELETE')
-                        <button type="submit" class="btn btn-icon" title="Delete Item">
-                            <i class="bi bi-trash-fill text-danger"></i>
+                        <button type="submit" class="btn btn-icon" title="{{ $hasActiveTx ? 'Cannot delete: item has active transactions' : 'Delete Item' }}">
+                            <i class="bi bi-trash-fill {{ $hasActiveTx ? 'text-muted' : 'text-danger' }}"></i>
                         </button>
                     </form>
                 </td>
@@ -101,7 +155,7 @@
 
             @empty
             <tr>
-                <td colspan="8" class="text-center text-muted py-4">No items found matching criteria.</td>
+                <td colspan="9" class="text-center text-muted py-4">No items found matching criteria.</td>
             </tr>
             @endforelse
         </tbody>
@@ -261,3 +315,131 @@
 </div>
 @endif
 @endsection
+
+@push('scripts')
+<script>
+    $(document).ready(function() {
+        const $selectAll = $('#selectAllItems');
+        const $checkboxes = $('.item-checkbox');
+        const $bulkBar = $('#bulkActionBar');
+        const $selectedCountBadge = $('#selectedCountBadge');
+        const $deletableCountText = $('#deletableCountText');
+        const $bulkSkippedInfo = $('#bulkSkippedInfo');
+        const $skippedCountText = $('#skippedCountText');
+        const $bulkDeleteBtn = $('#bulkDeleteBtn');
+        const $bulkDeleteForm = $('#bulkDeleteForm');
+        const $bulkDeleteInputs = $('#bulkDeleteInputs');
+
+        function updateBulkUI() {
+            const total = $checkboxes.length;
+            const $checked = $checkboxes.filter(':checked');
+            const selectedCount = $checked.length;
+
+            let skippedCount = 0;
+            $checked.each(function() {
+                if ($(this).data('has-tx') == 1) {
+                    skippedCount++;
+                }
+            });
+            const deletableCount = selectedCount - skippedCount;
+
+            // Update Select All checkbox state
+            if (total === 0 || selectedCount === 0) {
+                $selectAll.prop('checked', false).prop('indeterminate', false);
+            } else if (selectedCount === total) {
+                $selectAll.prop('checked', true).prop('indeterminate', false);
+            } else {
+                $selectAll.prop('checked', false).prop('indeterminate', true);
+            }
+
+            // Highlight selected rows
+            $checkboxes.each(function() {
+                const $row = $(this).closest('tr');
+                if ($(this).is(':checked')) {
+                    $row.addClass('table-active');
+                } else {
+                    $row.removeClass('table-active');
+                }
+            });
+
+            // Toggle bulk action bar
+            if (selectedCount > 0) {
+                $bulkBar.removeClass('d-none');
+                $selectedCountBadge.text(selectedCount);
+                $deletableCountText.text(deletableCount);
+
+                if (skippedCount > 0) {
+                    $skippedCountText.text(skippedCount);
+                    $bulkSkippedInfo.removeClass('d-none');
+                } else {
+                    $bulkSkippedInfo.addClass('d-none');
+                }
+            } else {
+                $bulkBar.addClass('d-none');
+            }
+        }
+
+        // Check All toggle
+        $selectAll.on('change', function() {
+            const isChecked = $(this).is(':checked');
+            $checkboxes.prop('checked', isChecked);
+            updateBulkUI();
+        });
+
+        // Individual checkbox toggle
+        $checkboxes.on('change', function() {
+            updateBulkUI();
+        });
+
+        // Clear selection
+        $('#clearSelectionBtn').on('click', function() {
+            $checkboxes.prop('checked', false);
+            $selectAll.prop('checked', false).prop('indeterminate', false);
+            updateBulkUI();
+        });
+
+        // Submit bulk delete
+        $bulkDeleteBtn.on('click', function() {
+            const $checked = $checkboxes.filter(':checked');
+            if ($checked.length === 0) {
+                return;
+            }
+
+            let skippedCount = 0;
+            $checked.each(function() {
+                if ($(this).data('has-tx') == 1) {
+                    skippedCount++;
+                }
+            });
+            const deletableCount = $checked.length - skippedCount;
+
+            let confirmMsg = '';
+            if (deletableCount === 0) {
+                confirmMsg = `All ${skippedCount} selected item(s) have active transactions and will be skipped. Proceed to verify?`;
+            } else if (skippedCount > 0) {
+                confirmMsg = `Are you sure you want to delete ${deletableCount} item(s)?\n\nNote: ${skippedCount} selected item(s) have active transactions and will be skipped automatically.`;
+            } else {
+                confirmMsg = `Are you sure you want to delete ${deletableCount} selected item(s)? This action cannot be undone.`;
+            }
+
+            if (!confirm(confirmMsg)) {
+                return;
+            }
+
+            $bulkDeleteInputs.empty();
+            $checked.each(function() {
+                $bulkDeleteInputs.append(
+                    $('<input>', { type: 'hidden', name: 'item_ids[]', value: $(this).val() })
+                );
+            });
+
+            $bulkDeleteForm.submit();
+        });
+
+        // Disable Select All if table is empty
+        if ($checkboxes.length === 0) {
+            $selectAll.prop('disabled', true);
+        }
+    });
+</script>
+@endpush

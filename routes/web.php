@@ -112,6 +112,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/master/items', [ItemController::class, 'index'])->name('items.index');
         Route::post('/master/items', [ItemController::class, 'store'])->name('items.store');
         Route::put('/master/items/{id}', [ItemController::class, 'update'])->name('items.update');
+        Route::delete('/master/items/bulk-delete', [ItemController::class, 'bulkDestroy'])->name('items.bulk-destroy');
         Route::delete('/master/items/{id}', [ItemController::class, 'destroy'])->name('items.destroy');
         Route::get('/master/items/export-csv', [ItemController::class, 'exportCsv'])->name('items.export-csv');
         Route::post('/master/items/import', [ItemController::class, 'importCsv'])->name('items.import');

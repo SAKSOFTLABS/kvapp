@@ -48,4 +48,16 @@ class Item extends Model
     {
         return $this->mainStock ? $this->mainStock->quantity : 0;
     }
+
+    /**
+     * Determine whether this item has any active transactions
+     * (stock purchases/transfers/adjustments, stock transfers, service usage, or active staff stock).
+     */
+    public function hasActiveTransactions(): bool
+    {
+        return $this->stockTransfers()->exists()
+            || $this->serviceItems()->exists()
+            || $this->stockTransactions()->where('transaction_type', '!=', 'opening')->exists()
+            || $this->staffStocks()->where('quantity', '>', 0)->exists();
+    }
 }

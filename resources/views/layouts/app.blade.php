@@ -391,6 +391,13 @@
             </div>
             @endif
 
+            @if(session('warning'))
+            <div class="alert alert-warning alert-dismissible fade show rounded-3 shadow-sm border-0 mb-4" role="alert">
+                <i class="bi bi-exclamation-circle-fill me-2 fs-5"></i> {{ session('warning') }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            @endif
+
             @if($errors->any())
             <div class="alert alert-danger alert-dismissible fade show rounded-3 shadow-sm border-0 mb-4" role="alert">
                 <div class="fw-bold mb-1"><i class="bi bi-x-circle-fill me-2"></i> Please correct the following errors:</div>
