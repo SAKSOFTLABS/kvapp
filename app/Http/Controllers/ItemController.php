@@ -202,7 +202,7 @@ class ItemController extends Controller
 
         $callback = function () use ($items) {
             $file = fopen('php://output', 'w');
-            fputcsv($file, ['ID', 'Item Code', 'Item Name', 'Opening Stock', 'Current Main Stock', 'Purchase Price (₹)', 'Sales Price (₹)', 'Status']);
+            fputcsv($file, ['ID', 'Item Code', 'Item Name', 'Opening Stock', 'Current Main Stock', 'Purchase Price (₹)', 'Sales Price (₹)', 'Description', 'Status']);
 
             foreach ($items as $item) {
                 fputcsv($file, [
@@ -213,6 +213,7 @@ class ItemController extends Controller
                     $item->main_stock_qty,
                     $item->purchase_price,
                     $item->sales_price,
+                    $item->description ?? '',
                     strtoupper($item->status),
                 ]);
             }
@@ -220,6 +221,54 @@ class ItemController extends Controller
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    /**
+     * Map CSV header row column names (case-insensitive) to canonical field names.
+     * Supports both Exported CSV format and Sample CSV format in any column order.
+     */
+    private function mapCsvHeaders(array $headerRow): array
+    {
+        $aliases = [
+            'id' => ['id', 'item_id'],
+            'item_code' => ['item_code', 'code', 'sku'],
+            'item_name' => ['item_name', 'name', 'item'],
+            'opening_stock' => ['opening_stock', 'opening_qty', 'opening_balance', 'opening'],
+            'main_stock' => ['current_main_stock', 'main_stock', 'main_stock_qty', 'current_stock', 'stock_qty', 'stock'],
+            'purchase_price' => ['purchase_price', 'cost_price', 'buy_price', 'purchase_rate'],
+            'sales_price' => ['sales_price', 'sale_price', 'selling_price', 'sales_rate', 'selling_rate'],
+            'description' => ['description', 'desc', 'remarks', 'notes'],
+            'status' => ['status'],
+        ];
+
+        $map = [];
+        foreach ($headerRow as $index => $rawHeader) {
+            // Strip UTF-8 BOM if present
+            $clean = preg_replace('/^\xEF\xBB\xBF/', '', (string) $rawHeader);
+            // Remove parenthetical units such as "(₹)", "(Rs)", "(INR)"
+            $clean = preg_replace('/\([^)]*\)/u', '', $clean);
+            // Keep only ASCII letters, digits, spaces, and underscores
+            $clean = preg_replace('/[^a-zA-Z0-9\s_]/', '', $clean);
+            $normalized = strtolower(trim(preg_replace('/[\s_]+/', '_', trim($clean)), '_'));
+
+            foreach ($aliases as $field => $possibleNames) {
+                if (in_array($normalized, $possibleNames, true) && !isset($map[$field])) {
+                    $map[$field] = $index;
+                    break;
+                }
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Parse numeric CSV values cleanly (strips currency symbols, commas, spaces).
+     */
+    private function parseCsvNumber($value): float
+    {
+        $cleaned = preg_replace('/[^0-9.\-]/', '', (string) $value);
+        return is_numeric($cleaned) ? (float) $cleaned : 0.0;
     }
 
     /**
@@ -243,43 +292,128 @@ class ItemController extends Controller
             return back()->with('error', 'Unable to read uploaded CSV file.');
         }
 
-        $header = fgetcsv($handle); // Header row
+        $header = fgetcsv($handle, 0, ',');
+        if (!$header || count($header) < 2) {
+            fclose($handle);
+            return back()->with('error', 'CSV file is empty or missing a valid header row.');
+        }
 
-        $importedCount = 0;
+        $colMap = $this->mapCsvHeaders($header);
+
+        if (!isset($colMap['item_code']) || !isset($colMap['item_name'])) {
+            fclose($handle);
+            return back()->with(
+                'error',
+                "Invalid CSV header columns. Required columns 'Item Code' (item_code) and 'Item Name' (item_name) were not found. Please upload the exported CSV or download the Sample CSV template."
+            );
+        }
+
+        $hasOpeningStockCol = isset($colMap['opening_stock']);
+        $hasMainStockCol = isset($colMap['main_stock']);
+        $hasPurchasePriceCol = isset($colMap['purchase_price']);
+        $hasSalesPriceCol = isset($colMap['sales_price']);
+        $hasDescriptionCol = isset($colMap['description']);
+        $hasStatusCol = isset($colMap['status']);
+
+        $createdCount = 0;
+        $updatedCount = 0;
         $skippedCount = 0;
 
         DB::beginTransaction();
         try {
-            while (($row = fgetcsv($handle, 1000, ',')) !== false) {
-                if (count($row) < 2) {
+            while (($row = fgetcsv($handle, 0, ',')) !== false) {
+                // Skip completely empty lines silently
+                if (empty(array_filter($row, fn ($v) => trim((string) $v) !== ''))) {
+                    continue;
+                }
+
+                $itemCode = trim((string) ($row[$colMap['item_code']] ?? ''));
+                $itemName = trim((string) ($row[$colMap['item_name']] ?? ''));
+
+                if ($itemName === '' || $itemCode === '') {
                     $skippedCount++;
                     continue;
                 }
 
-                $itemName = trim($row[0] ?? '');
-                $itemCode = trim($row[1] ?? '');
-                $openingStock = (float) ($row[2] ?? 0);
-                $purchasePrice = (float) ($row[3] ?? 0);
-                $salesPrice = (float) ($row[4] ?? 0);
-                $description = trim($row[5] ?? '');
-                $status = strtolower(trim($row[6] ?? 'active'));
-                if (!in_array($status, ['active', 'inactive'])) $status = 'active';
-
-                if (empty($itemName) || empty($itemCode)) {
-                    $skippedCount++;
-                    continue;
+                $openingStock = $hasOpeningStockCol ? max(0.0, $this->parseCsvNumber($row[$colMap['opening_stock']] ?? 0)) : 0.0;
+                $csvMainStock = $hasMainStockCol ? max(0.0, $this->parseCsvNumber($row[$colMap['main_stock']] ?? 0)) : 0.0;
+                $purchasePrice = $hasPurchasePriceCol ? max(0.0, $this->parseCsvNumber($row[$colMap['purchase_price']] ?? 0)) : 0.0;
+                $salesPrice = $hasSalesPriceCol ? max(0.0, $this->parseCsvNumber($row[$colMap['sales_price']] ?? 0)) : 0.0;
+                $description = $hasDescriptionCol ? trim((string) ($row[$colMap['description']] ?? '')) : null;
+                $status = $hasStatusCol ? strtolower(trim((string) ($row[$colMap['status']] ?? 'active'))) : 'active';
+                if (!in_array($status, ['active', 'inactive'], true)) {
+                    $status = 'active';
                 }
 
                 $existing = Item::where('item_code', $itemCode)->first();
                 if ($existing) {
-                    $existing->update([
+                    $updateData = [
                         'item_name' => $itemName,
-                        'purchase_price' => $purchasePrice,
-                        'sales_price' => $salesPrice,
-                        'description' => $description,
-                        'status' => $status,
-                    ]);
-                    $importedCount++;
+                    ];
+                    if ($hasPurchasePriceCol) {
+                        $updateData['purchase_price'] = $purchasePrice;
+                    }
+                    if ($hasSalesPriceCol) {
+                        $updateData['sales_price'] = $salesPrice;
+                    }
+                    if ($hasDescriptionCol) {
+                        $updateData['description'] = $description;
+                    }
+                    if ($hasStatusCol) {
+                        $updateData['status'] = $status;
+                    }
+
+                    $oldOpening = (float) $existing->opening_stock;
+                    $mainStock = MainStock::firstOrCreate(
+                        ['item_id' => $existing->id],
+                        ['quantity' => 0]
+                    );
+                    $oldMain = (float) $mainStock->quantity;
+
+                    $openingChanged = $hasOpeningStockCol && (abs($openingStock - $oldOpening) > 0.0001);
+                    $mainChanged = $hasMainStockCol && (abs($csvMainStock - $oldMain) > 0.0001);
+
+                    if ($openingChanged) {
+                        $updateData['opening_stock'] = $openingStock;
+
+                        $openingTx = StockTransaction::where('item_id', $existing->id)
+                            ->where('transaction_type', 'opening')
+                            ->first();
+
+                        if ($openingStock > 0) {
+                            $unitPriceForTx = $hasPurchasePriceCol ? $purchasePrice : $existing->purchase_price;
+                            if ($openingTx) {
+                                $openingTx->update([
+                                    'quantity' => $openingStock,
+                                    'unit_price' => $unitPriceForTx,
+                                ]);
+                            } else {
+                                StockTransaction::create([
+                                    'transaction_type' => 'opening',
+                                    'date' => now()->toDateString(),
+                                    'item_id' => $existing->id,
+                                    'quantity' => $openingStock,
+                                    'unit_price' => $unitPriceForTx,
+                                    'supplier' => 'CSV Import',
+                                    'remarks' => 'Updated opening balance via CSV import',
+                                    'created_by' => Auth::id(),
+                                ]);
+                            }
+                        } elseif ($openingTx) {
+                            $openingTx->delete();
+                        }
+                    }
+
+                    // Update Main Stock: prioritize explicit Current Main Stock edit; otherwise apply opening stock delta
+                    if ($mainChanged) {
+                        $mainStock->update(['quantity' => $csvMainStock]);
+                    } elseif ($openingChanged) {
+                        $openingDiff = $openingStock - $oldOpening;
+                        $mainStock->update(['quantity' => max(0.0, $oldMain + $openingDiff)]);
+                    }
+
+                    $existing->update($updateData);
+                    $updatedCount++;
                 } else {
                     $item = Item::create([
                         'item_name' => $itemName,
@@ -287,13 +421,15 @@ class ItemController extends Controller
                         'opening_stock' => $openingStock,
                         'purchase_price' => $purchasePrice,
                         'sales_price' => $salesPrice,
-                        'description' => $description,
+                        'description' => $description ?? '',
                         'status' => $status,
                     ]);
 
+                    $initialMainQty = ($hasMainStockCol && $csvMainStock > 0) ? $csvMainStock : $openingStock;
+
                     MainStock::create([
                         'item_id' => $item->id,
-                        'quantity' => $openingStock,
+                        'quantity' => $initialMainQty,
                     ]);
 
                     if ($openingStock > 0) {
@@ -308,17 +444,18 @@ class ItemController extends Controller
                             'created_by' => Auth::id(),
                         ]);
                     }
-                    $importedCount++;
+                    $createdCount++;
                 }
             }
 
             fclose($handle);
             DB::commit();
 
-            ActivityLogService::log('IMPORT_ITEMS', "Super Admin imported {$importedCount} items from CSV file.");
+            $totalImported = $createdCount + $updatedCount;
+            ActivityLogService::log('IMPORT_ITEMS', "Super Admin imported CSV: {$createdCount} created, {$updatedCount} updated, {$skippedCount} skipped.");
 
             return redirect()->route('items.index')
-                ->with('success', "Successfully imported/updated {$importedCount} items from CSV file! ({$skippedCount} invalid rows skipped).");
+                ->with('success', "CSV Import completed: {$createdCount} new item(s) created, {$updatedCount} existing item(s) updated ({$skippedCount} invalid rows skipped).");
         } catch (Exception $e) {
             DB::rollBack();
             if ($handle) fclose($handle);

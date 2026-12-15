@@ -291,9 +291,9 @@
                     <div class="p-3 bg-light rounded-3 mb-3 border">
                         <div class="fw-bold small mb-1"><i class="bi bi-info-circle text-primary me-1"></i> CSV File Format & Guidelines:</div>
                         <ul class="small mb-2 ps-3 text-muted">
-                            <li>CSV Columns: <code>item_name, item_code, opening_stock, purchase_price, sales_price, description, status</code></li>
-                            <li>Existing items with matching <code>item_code</code> will be updated automatically.</li>
-                            <li>New items will be created and main store ledger initialized with <code>opening_stock</code>.</li>
+                            <li>Supports both the <strong>Exported CSV</strong> (from <em>Export Excel (CSV)</em>) and the <strong>Sample CSV</strong> format (columns are auto-detected by header names).</li>
+                            <li>Existing items with matching <code>Item Code</code> will automatically update name, prices, status, and stock quantities (<code>Opening Stock</code> / <code>Current Main Stock</code>).</li>
+                            <li>New items will be created and main store ledger initialized automatically.</li>
                         </ul>
                         <a href="{{ route('items.sample-csv') }}" class="btn btn-sm btn-outline-primary fw-bold">
                             <i class="bi bi-download me-1"></i> Download Sample CSV Template
