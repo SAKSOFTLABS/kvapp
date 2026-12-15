@@ -187,6 +187,109 @@ class StockManagementService
     }
 
     /**
+     * Bulk Transfer multiple items from Main Store to a selected Service Staff
+     */
+    public function bulkTransferStock(array $data, $userId): array
+    {
+        return DB::transaction(function () use ($data, $userId) {
+            $staffId = (int) $data['staff_id'];
+            $transferDate = $data['transfer_date'];
+            $remarks = $data['remarks'] ?? null;
+            $rawItems = $data['items'] ?? [];
+
+            // Consolidate quantities by item_id in case of duplicate entries
+            $grouped = [];
+            foreach ($rawItems as $entry) {
+                $itemId = (int) ($entry['item_id'] ?? 0);
+                $qty = (int) ($entry['quantity'] ?? 0);
+                if ($itemId > 0 && $qty > 0) {
+                    $grouped[$itemId] = ($grouped[$itemId] ?? 0) + $qty;
+                }
+            }
+
+            if (empty($grouped)) {
+                throw new Exception('No valid items with transfer quantity greater than 0 were provided.');
+            }
+
+            $itemIds = array_keys($grouped);
+            $itemsMap = Item::whereIn('id', $itemIds)->get()->keyBy('id');
+            $mainStocksMap = MainStock::whereIn('item_id', $itemIds)->lockForUpdate()->get()->keyBy('item_id');
+
+            // 1. Validate availability for every requested item before mutating any stock
+            foreach ($grouped as $itemId => $qty) {
+                $item = $itemsMap->get($itemId);
+                if (!$item) {
+                    throw new Exception("Item #{$itemId} was not found.");
+                }
+
+                $mainStock = $mainStocksMap->get($itemId);
+                $available = $mainStock ? (float) $mainStock->quantity : 0.0;
+
+                if ($available < $qty) {
+                    throw new Exception("Insufficient main store stock for '{$item->item_name} ({$item->item_code})'. Available: " . (int) $available . ", Requested: {$qty}.");
+                }
+            }
+
+            // 2. Apply transfers with guaranteed-unique transfer codes per item
+            $batchPrefix = 'TRF-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
+            $seq = 1;
+            $transferredCount = 0;
+            $totalUnits = 0;
+
+            foreach ($grouped as $itemId => $qty) {
+                $item = $itemsMap->get($itemId);
+                $mainStock = $mainStocksMap->get($itemId);
+
+                // Deduct from Main Stock
+                $mainStock->decrement('quantity', $qty);
+
+                // Add to Staff Stock
+                $staffStock = StaffStock::firstOrCreate(
+                    ['staff_id' => $staffId, 'item_id' => $itemId],
+                    ['quantity' => 0]
+                );
+                $staffStock->increment('quantity', $qty);
+
+                $transferCode = $batchPrefix . '-' . str_pad($seq, 3, '0', STR_PAD_LEFT);
+                while (StockTransfer::where('transfer_code', $transferCode)->exists()) {
+                    $seq++;
+                    $transferCode = $batchPrefix . '-' . str_pad($seq, 3, '0', STR_PAD_LEFT);
+                }
+                $seq++;
+
+                StockTransfer::create([
+                    'transfer_code' => $transferCode,
+                    'transfer_date' => $transferDate,
+                    'staff_id' => $staffId,
+                    'item_id' => $itemId,
+                    'quantity' => $qty,
+                    'remarks' => $remarks,
+                    'created_by' => $userId,
+                ]);
+
+                StockTransaction::create([
+                    'transaction_type' => 'transfer_out',
+                    'date' => $transferDate,
+                    'item_id' => $itemId,
+                    'quantity' => $qty,
+                    'unit_price' => (float) $item->purchase_price,
+                    'remarks' => "Bulk Transfer to Staff #{$staffId} (Code: {$transferCode})",
+                    'created_by' => $userId,
+                ]);
+
+                $transferredCount++;
+                $totalUnits += $qty;
+            }
+
+            return [
+                'batch_code' => $batchPrefix,
+                'count' => $transferredCount,
+                'total_qty' => $totalUnits,
+            ];
+        });
+    }
+
+    /**
      * Update Stock Transfer
      */
     public function updateStockTransfer($id, array $data, $userId)

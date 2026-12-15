@@ -7,6 +7,7 @@ use App\Models\Staff;
 use App\Models\MainStock;
 use App\Models\StaffStock;
 use App\Models\StockTransfer;
+use App\Models\Setting;
 use App\Services\StockManagementService;
 use App\Services\ActivityLogService;
 use Illuminate\Http\Request;
@@ -24,8 +25,21 @@ class StockTransferController extends Controller
 
     public function index(Request $request)
     {
-        $staffList = Staff::where('status', 'active')->orderBy('name')->get();
-        $items = Item::with('mainStock')->where('status', 'active')->orderBy('item_name')->get();
+        $staffList = Staff::where('status', 'active')
+            ->where(function ($q) {
+                $q->whereNull('designation')
+                  ->orWhere('designation', '!=', 'Front Office');
+            })
+            ->orderBy('name')
+            ->get();
+
+        $items = Item::with('mainStock')
+            ->where('status', 'active')
+            ->orderBy('item_name')
+            ->orderBy('item_code')
+            ->get();
+
+        $defaultTransferQty = max(1, (int) Setting::get('default_transfer_qty', 1));
 
         $query = StockTransfer::with(['staff', 'item', 'creator']);
 
@@ -46,14 +60,15 @@ class StockTransferController extends Controller
                       $sq->where('name', 'like', "%{$search}%");
                   })
                   ->orWhereHas('item', function ($iq) use ($search) {
-                      $iq->where('item_name', 'like', "%{$search}%");
+                      $iq->where('item_name', 'like', "%{$search}%")
+                         ->orWhere('item_code', 'like', "%{$search}%");
                   });
             });
         }
 
         $transfers = $query->orderBy('created_at', 'desc')->paginate(15)->withQueryString();
 
-        return view('transactions.stock_transfer', compact('staffList', 'items', 'transfers'));
+        return view('transactions.stock_transfer', compact('staffList', 'items', 'transfers', 'defaultTransferQty'));
     }
 
     public function store(Request $request)
@@ -78,6 +93,85 @@ class StockTransferController extends Controller
         } catch (Exception $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
+    }
+
+    /**
+     * Bulk transfer multiple/all items from Main Store to selected service staff
+     */
+    public function storeBulk(Request $request)
+    {
+        $validated = $request->validate([
+            'transfer_date' => 'required|date',
+            'staff_id' => 'required|exists:staff,id',
+            'remarks' => 'nullable|string',
+            'items_json' => 'required|string',
+        ]);
+
+        $decodedItems = json_decode($validated['items_json'], true);
+        if (!is_array($decodedItems) || count($decodedItems) === 0) {
+            return back()->withInput()->with('error', 'Please select at least one item with transfer quantity greater than 0.');
+        }
+
+        $validItems = [];
+        foreach ($decodedItems as $row) {
+            $itemId = (int) ($row['item_id'] ?? 0);
+            $qty = (int) ($row['quantity'] ?? 0);
+            if ($itemId > 0 && $qty > 0) {
+                $validItems[] = [
+                    'item_id' => $itemId,
+                    'quantity' => $qty,
+                ];
+            }
+        }
+
+        if (empty($validItems)) {
+            return back()->withInput()->with('error', 'Please enter a transfer quantity of at least 1 for one or more selected items.');
+        }
+
+        try {
+            $result = $this->stockService->bulkTransferStock([
+                'transfer_date' => $validated['transfer_date'],
+                'staff_id' => $validated['staff_id'],
+                'remarks' => $validated['remarks'] ?? null,
+                'items' => $validItems,
+            ], Auth::id());
+
+            $staff = Staff::find($validated['staff_id']);
+            $staffName = $staff ? $staff->name : "Staff #{$validated['staff_id']}";
+
+            ActivityLogService::log(
+                'BULK_STOCK_TRANSFER',
+                "Bulk transferred {$result['count']} item(s) ({$result['total_qty']} total units) to {$staffName} (Batch: {$result['batch_code']})"
+            );
+
+            return redirect()->route('stock-transfer.index')
+                ->with('success', "Bulk stock transfer completed! Issued {$result['count']} item(s) ({$result['total_qty']} total units) to {$staffName}.");
+        } catch (Exception $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+    }
+
+    /**
+     * Save default transfer quantity setting for All Items Bulk Transfer
+     */
+    public function saveDefaultQty(Request $request)
+    {
+        $validated = $request->validate([
+            'default_transfer_qty' => 'required|integer|min:1|max:100000',
+        ]);
+
+        Setting::set('default_transfer_qty', (string) $validated['default_transfer_qty']);
+
+        ActivityLogService::log(
+            'UPDATE_SETTINGS',
+            "Updated default bulk stock transfer quantity to {$validated['default_transfer_qty']}"
+        );
+
+        return response()->json([
+            'success' => true,
+            'default_transfer_qty' => (int) $validated['default_transfer_qty'],
+            'message' => "Default transfer quantity saved as {$validated['default_transfer_qty']} units.",
+        ]);
     }
 
     public function update(Request $request, $id)

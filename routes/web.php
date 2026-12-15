@@ -152,6 +152,8 @@ Route::middleware(['auth'])->group(function () {
         // Transactions: Stock Transfer
         Route::get('/transactions/stock-transfer', [StockTransferController::class, 'index'])->name('stock-transfer.index');
         Route::post('/transactions/stock-transfer', [StockTransferController::class, 'store'])->name('stock-transfer.store');
+        Route::post('/transactions/stock-transfer/bulk', [StockTransferController::class, 'storeBulk'])->name('stock-transfer.bulk-store');
+        Route::post('/transactions/stock-transfer/default-qty', [StockTransferController::class, 'saveDefaultQty'])->name('stock-transfer.save-default-qty');
         Route::put('/transactions/stock-transfer/{id}', [StockTransferController::class, 'update'])->name('stock-transfer.update');
         Route::delete('/transactions/stock-transfer/{id}', [StockTransferController::class, 'destroy'])->name('stock-transfer.destroy');
         Route::get('/transactions/stock-transfer/item-info/{itemId}', [StockTransferController::class, 'getItemStockInfo'])->name('stock-transfer.item-info');
