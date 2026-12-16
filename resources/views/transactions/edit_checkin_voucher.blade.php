@@ -55,13 +55,15 @@
 
                 <!-- Barcode Scan Field -->
                 <div class="p-3 bg-light rounded-3 border mb-3">
-                    <label class="form-label fw-bold small text-dark"><i class="bi bi-qr-code-scan me-1 text-primary"></i> Scan Additional Barcode into Voucher Grid</label>
-                    <div class="input-group flex-wrap flex-md-nowrap">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <label class="form-label fw-bold small text-dark mb-0"><i class="bi bi-qr-code-scan me-1 text-primary"></i> Scan Additional Barcode into Voucher Grid</label>
+                        <button class="btn btn-warning btn-sm text-dark fw-bold px-3 rounded-3 text-nowrap" type="button" id="btnEditGenerateTempCode" title="Generate sequential temporary barcode (T001, T002, ...)">
+                            <i class="bi bi-plus-lg me-1"></i> Temporary Code
+                        </button>
+                    </div>
+                    <div class="input-group">
                         <button class="btn btn-outline-secondary px-3" type="button" onclick="startCameraScanner('#edit_scan_barcode_input')" title="Click to scan barcode using camera">
                             <i class="bi bi-camera-fill text-primary fs-5"></i>
-                        </button>
-                        <button class="btn btn-warning text-dark fw-bold px-3 text-nowrap" type="button" id="btnEditGenerateTempCode" title="Generate sequential temporary barcode (T001, T002, ...)">
-                            <i class="bi bi-plus-lg me-1"></i> Temporary Code
                         </button>
                         <input type="text" id="edit_scan_barcode_input" class="form-control form-control-kv fs-5 fw-bold" placeholder="Scan barcode with laser scanner or camera...">
                         <button class="btn btn-primary btn-kv-primary px-4 text-nowrap" type="button" id="btnEditAddScan">
