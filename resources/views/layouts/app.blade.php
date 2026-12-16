@@ -233,7 +233,7 @@
                 @endif
 
                 <div class="menu-category">Operations</div>
-                @if((!Auth::user()->isService() && !Auth::user()->isQc()) || Auth::user()->isAdmin())
+                @if(Auth::user()->isAdmin() || Auth::user()->isManager() || (!Auth::user()->isService() && !Auth::user()->isQc()))
                 <a href="{{ route('stb-checkin.index') }}" class="nav-link-custom {{ request()->routeIs('stb-checkin.*') ? 'active' : '' }}">
                     <i class="bi bi-box-arrow-in-down text-primary"></i>
                     <span>STB Checkin</span>
@@ -352,7 +352,7 @@
                         </div>
                         <div class="text-start d-none d-md-block">
                             <div class="fw-bold fs-7 leading-tight" style="font-size: 0.88rem;">{{ Auth::user()->name }}</div>
-                            <div class="text-muted" style="font-size: 0.75rem;">{{ strtoupper(Auth::user()->role) }}</div>
+                            <div class="text-muted" style="font-size: 0.75rem;">{{ strtoupper(Auth::user()->role_label) }}</div>
                         </div>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end shadow-lg rounded-3 border-0 mt-2">
@@ -421,7 +421,7 @@
             <span>Home</span>
         </a>
 
-        @if((!Auth::user()->isService() && !Auth::user()->isQc()) || Auth::user()->isAdmin())
+        @if(Auth::user()->isAdmin() || Auth::user()->isManager() || (!Auth::user()->isService() && !Auth::user()->isQc()))
         <a href="{{ route('stb-checkin.index') }}" class="mobile-nav-item {{ request()->routeIs('stb-checkin.*') ? 'active' : '' }}">
             <i class="bi bi-box-arrow-in-down text-primary"></i>
             <span>Checkin</span>

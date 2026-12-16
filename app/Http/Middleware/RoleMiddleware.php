@@ -41,17 +41,17 @@ class RoleMiddleware
             }
         }
 
-        // Resolve user's effective designation role
+        // Resolve user's effective role (note: 'staff' represents the Manager role)
         $effectiveRole = $user->role;
-        if (($effectiveRole === 'staff' || empty($effectiveRole)) && $user->staff) {
+        if (empty($effectiveRole) && $user->staff) {
             $designation = $user->staff->designation;
             if ($designation === 'Front Office') $effectiveRole = 'front_office';
             elseif ($designation === 'QC') $effectiveRole = 'qc';
             elseif ($designation === 'Service') $effectiveRole = 'service';
         }
 
-        // Check if effective role or general 'staff' is allowed
-        if (in_array($effectiveRole, $allowedRoles) || in_array('staff', $allowedRoles)) {
+        // Check if effective role is explicitly in allowed roles
+        if (in_array($effectiveRole, $allowedRoles, true)) {
             return $next($request);
         }
 

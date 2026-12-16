@@ -57,7 +57,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/reports/detailed-service/export-csv', [DetailedServiceReportController::class, 'exportCsv'])->name('reports.detailed-service.export');
     Route::get('/reports/detailed-service/print', [DetailedServiceReportController::class, 'printReport'])->name('reports.detailed-service.print');
 
-    // STB Check-In Voucher Module (Admin, Front Office, Staff)
+    // STB Check-In Voucher Module (Admin, Front Office, Manager)
     Route::middleware(['role:admin,front_office,staff'])->group(function () {
         Route::get('/transactions/stb-checkin', [StbCheckInController::class, 'index'])->name('stb-checkin.index');
         Route::get('/transactions/stb-checkin/lookup', [StbCheckInController::class, 'lookupBarcode'])->name('stb-checkin.lookup');
@@ -72,7 +72,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/transactions/stb-checkin/{id}/print-items', [StbCheckInController::class, 'printItems'])->name('stb-checkin.print-items');
     });
 
-    // STB Delivery (Checkout) Voucher Module (Admin, Front Office, Staff)
+    // STB Delivery (Checkout) Voucher Module (Admin, Front Office, Manager)
     Route::middleware(['role:admin,front_office,staff'])->group(function () {
         Route::get('/transactions/stb-checkout', [StbCheckOutController::class, 'index'])->name('stb-checkout.index');
         Route::get('/transactions/stb-checkout/lookup', [StbCheckOutController::class, 'lookupBarcode'])->name('stb-checkout.lookup');
@@ -85,7 +85,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/transactions/stb-checkout/{id}/print-items', [StbCheckOutController::class, 'printItems'])->name('stb-checkout.print-items');
     });
 
-    // Service Section (Admin, Staff, QC)
+    // Service Section (Admin, Service Tech, Manager, QC)
     Route::get('/transactions/service', [ServiceSectionController::class, 'index'])->name('service.index');
     Route::post('/transactions/service', [ServiceSectionController::class, 'store'])->name('service.store');
     Route::get('/transactions/service/{id}', [ServiceSectionController::class, 'show'])->name('service.show');
@@ -94,21 +94,43 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/set-top-boxes/json-search-barcode', [SetTopBoxController::class, 'jsonSearchBarcode'])->name('set-top-boxes.json-barcode');
     Route::get('/set-top-boxes/{id}/history', [SetTopBoxController::class, 'history'])->name('set-top-boxes.history');
     Route::get('/set-top-boxes/{id}/print-report', [SetTopBoxController::class, 'printReport'])->name('set-top-boxes.print-report');
+    Route::get('/master/staff/json-search', [StaffController::class, 'jsonSearch'])->name('staff.json-search');
 
-    // QC Inspection Module (Admin, QC, Staff)
+    // QC Inspection Module (Admin, QC, Service Tech, Manager)
     Route::get('/transactions/qc-check', [QcCheckController::class, 'index'])->name('qc.index');
     Route::post('/transactions/qc-check', [QcCheckController::class, 'store'])->name('qc.store');
     Route::put('/transactions/qc-check/{id}', [QcCheckController::class, 'update'])->name('qc.update');
     Route::delete('/transactions/qc-check/{id}', [QcCheckController::class, 'destroy'])->name('qc.destroy');
 
-    // Master Data & All Transactions (Accessible for Admin, Staff, and QC)
-    Route::middleware(['role:admin,staff,qc'])->group(function () {
+    // Admin-Only Routes (User Accounts, Staff Creation, Add Main Stock, Settings)
+    Route::middleware(['role:admin'])->group(function () {
         // Master: User Management (Admin Only)
         Route::get('/master/users', [UserController::class, 'index'])->name('users.index');
         Route::post('/master/users', [UserController::class, 'store'])->name('users.store');
         Route::put('/master/users/{id}', [UserController::class, 'update'])->name('users.update');
         Route::delete('/master/users/{id}', [UserController::class, 'destroy'])->name('users.destroy');
 
+        // Master: Staff
+        Route::get('/master/staff', [StaffController::class, 'index'])->name('staff.index');
+        Route::post('/master/staff', [StaffController::class, 'store'])->name('staff.store');
+        Route::put('/master/staff/{id}', [StaffController::class, 'update'])->name('staff.update');
+        Route::delete('/master/staff/{id}', [StaffController::class, 'destroy'])->name('staff.destroy');
+
+        // Transactions: Add Stock (Main Store)
+        Route::get('/transactions/add-stock', [AddStockController::class, 'index'])->name('add-stock.index');
+        Route::post('/transactions/add-stock', [AddStockController::class, 'store'])->name('add-stock.store');
+        Route::put('/transactions/add-stock/{id}', [AddStockController::class, 'update'])->name('add-stock.update');
+        Route::delete('/transactions/add-stock/{id}', [AddStockController::class, 'destroy'])->name('add-stock.destroy');
+
+        // Settings (Admin Only)
+        Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
+        Route::post('/settings', [SettingController::class, 'update'])->name('settings.update');
+        Route::match(['get', 'post'], '/settings/migrate', [SettingController::class, 'runMigrations'])->name('settings.migrate');
+        Route::get('/admin/migrate', [SettingController::class, 'runMigrations'])->name('admin.migrate');
+    });
+
+    // Master Data & Stock Transfer (Admin and Front Office Only — restricted from Service Tech, Manager, and QC)
+    Route::middleware(['role:admin,front_office'])->group(function () {
         // Master: Items
         Route::get('/master/items', [ItemController::class, 'index'])->name('items.index');
         Route::post('/master/items', [ItemController::class, 'store'])->name('items.store');
@@ -118,13 +140,6 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/master/items/export-csv', [ItemController::class, 'exportCsv'])->name('items.export-csv');
         Route::post('/master/items/import', [ItemController::class, 'importCsv'])->name('items.import');
         Route::get('/master/items/sample-csv', [ItemController::class, 'downloadSampleCsv'])->name('items.sample-csv');
-
-        // Master: Staff
-        Route::get('/master/staff', [StaffController::class, 'index'])->name('staff.index');
-        Route::post('/master/staff', [StaffController::class, 'store'])->name('staff.store');
-        Route::put('/master/staff/{id}', [StaffController::class, 'update'])->name('staff.update');
-        Route::delete('/master/staff/{id}', [StaffController::class, 'destroy'])->name('staff.destroy');
-        Route::get('/master/staff/json-search', [StaffController::class, 'jsonSearch'])->name('staff.json-search');
 
         // Master: Set Top Boxes & Box Models & Cable Operators
         Route::get('/master/set-top-boxes', [SetTopBoxController::class, 'index'])->name('set-top-boxes.index');
@@ -144,12 +159,6 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/master/operators/import', [OperatorController::class, 'importCsv'])->name('operators.import');
         Route::get('/master/operators/sample-csv', [OperatorController::class, 'downloadSampleCsv'])->name('operators.sample-csv');
 
-        // Transactions: Add Stock (Main Store)
-        Route::get('/transactions/add-stock', [AddStockController::class, 'index'])->name('add-stock.index');
-        Route::post('/transactions/add-stock', [AddStockController::class, 'store'])->name('add-stock.store');
-        Route::put('/transactions/add-stock/{id}', [AddStockController::class, 'update'])->name('add-stock.update');
-        Route::delete('/transactions/add-stock/{id}', [AddStockController::class, 'destroy'])->name('add-stock.destroy');
-
         // Transactions: Stock Transfer
         Route::get('/transactions/stock-transfer', [StockTransferController::class, 'index'])->name('stock-transfer.index');
         Route::post('/transactions/stock-transfer', [StockTransferController::class, 'store'])->name('stock-transfer.store');
@@ -158,11 +167,5 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/transactions/stock-transfer/{id}', [StockTransferController::class, 'update'])->name('stock-transfer.update');
         Route::delete('/transactions/stock-transfer/{id}', [StockTransferController::class, 'destroy'])->name('stock-transfer.destroy');
         Route::get('/transactions/stock-transfer/item-info/{itemId}', [StockTransferController::class, 'getItemStockInfo'])->name('stock-transfer.item-info');
-
-        // Settings (Admin Only)
-        Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
-        Route::post('/settings', [SettingController::class, 'update'])->name('settings.update');
-        Route::match(['get', 'post'], '/settings/migrate', [SettingController::class, 'runMigrations'])->name('settings.migrate');
-        Route::get('/admin/migrate', [SettingController::class, 'runMigrations'])->name('admin.migrate');
     });
 });

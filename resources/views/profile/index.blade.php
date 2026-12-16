@@ -17,7 +17,7 @@
                 {{ strtoupper(substr($user->name, 0, 1)) }}
             </div>
             <h4 class="fw-extrabold mb-1">{{ $user->name }}</h4>
-            <div class="badge bg-primary-subtle text-primary fs-7 mb-2">{{ strtoupper($user->role) }}</div>
+            <div class="badge bg-primary-subtle text-primary fs-7 mb-2">{{ strtoupper($user->role_label) }}</div>
             <div class="text-muted small mb-3">Username: <code class="text-dark">{{ $user->username }}</code></div>
             <div class="border-top pt-3 text-muted small">
                 Member since {{ $user->created_at->format('M Y') }}

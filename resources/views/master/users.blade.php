@@ -28,7 +28,7 @@
                     <option value="front_office" {{ request('role') == 'front_office' ? 'selected' : '' }}>Front Office</option>
                     <option value="qc" {{ request('role') == 'qc' ? 'selected' : '' }}>QC Inspector</option>
                     <option value="service" {{ request('role') == 'service' ? 'selected' : '' }}>Service Tech</option>
-                    <option value="staff" {{ request('role') == 'staff' ? 'selected' : '' }}>General Staff</option>
+                    <option value="staff" {{ request('role') == 'staff' ? 'selected' : '' }}>Manager</option>
                 </select>
             </div>
             <div style="min-width: 130px;">
@@ -86,7 +86,7 @@
                         @elseif($usr->role === 'service')
                             <span class="badge bg-warning-subtle text-dark border border-warning-subtle px-2 py-1"><i class="bi bi-tools me-1"></i> Service Tech</span>
                         @else
-                            <span class="badge bg-secondary-subtle text-dark border border-secondary-subtle px-2 py-1"><i class="bi bi-person me-1"></i> Field Staff</span>
+                            <span class="badge bg-dark-subtle text-dark border border-secondary px-2 py-1"><i class="bi bi-briefcase-fill me-1"></i> Manager</span>
                         @endif
                     </td>
                     <td>
@@ -179,7 +179,7 @@
                                 <option value="front_office">Front Office</option>
                                 <option value="qc">QC Inspector</option>
                                 <option value="service" selected>Service Tech</option>
-                                <option value="staff">General Staff</option>
+                                <option value="staff">Manager</option>
                             </select>
                         </div>
                         <div class="col-6">
@@ -251,7 +251,7 @@
                                 <option value="front_office">Front Office</option>
                                 <option value="qc">QC Inspector</option>
                                 <option value="service">Service Tech</option>
-                                <option value="staff">General Staff</option>
+                                <option value="staff">Manager</option>
                             </select>
                         </div>
                         <div class="col-6">

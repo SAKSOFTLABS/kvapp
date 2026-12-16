@@ -43,16 +43,22 @@ class User extends Authenticatable
         return $this->role === 'admin';
     }
 
+    public function isManager(): bool
+    {
+        return $this->role === 'staff';
+    }
+
     public function isFrontOffice(): bool
     {
         if ($this->isAdmin()) return true;
+        if ($this->isManager()) return false;
         if ($this->role === 'front_office') return true;
         return $this->staff && $this->staff->designation === 'Front Office';
     }
 
     public function isFrontOfficeOnly(): bool
     {
-        if ($this->isAdmin()) return false;
+        if ($this->isAdmin() || $this->isManager()) return false;
         if ($this->role === 'front_office') return true;
         return $this->staff && strtolower($this->staff->designation ?? '') === 'front office';
     }
@@ -60,6 +66,7 @@ class User extends Authenticatable
     public function isQc(): bool
     {
         if ($this->isAdmin()) return true;
+        if ($this->isManager()) return false;
         if ($this->role === 'qc') return true;
         return $this->staff && $this->staff->designation === 'QC';
     }
@@ -67,12 +74,24 @@ class User extends Authenticatable
     public function isService(): bool
     {
         if ($this->isAdmin()) return true;
-        if ($this->role === 'service') return true;
+        if ($this->role === 'service' || $this->isManager()) return true;
         return $this->staff && $this->staff->designation === 'Service';
     }
 
     public function isStaff(): bool
     {
         return in_array($this->role, ['staff', 'front_office', 'qc', 'service']);
+    }
+
+    public function getRoleLabelAttribute(): string
+    {
+        return match ($this->role) {
+            'admin' => 'Admin',
+            'front_office' => 'Front Office',
+            'qc' => 'QC Inspector',
+            'service' => 'Service Tech',
+            'staff' => 'Manager',
+            default => ucfirst(str_replace('_', ' ', $this->role ?? 'Manager')),
+        };
     }
 }

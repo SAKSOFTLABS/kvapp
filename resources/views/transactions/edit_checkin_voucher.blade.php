@@ -37,7 +37,9 @@
                     <div class="col-12 col-md-4">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <label class="form-label fw-bold small mb-0">Cable Operator *</label>
+                            @if(Auth::user()->isAdmin() || Auth::user()->isFrontOffice())
                             <a href="{{ route('operators.index') }}" target="_blank" class="small text-primary text-decoration-none fw-bold">+ Add</a>
+                            @endif
                         </div>
                         <select name="operator_id" id="edit_voucher_operator_id" class="form-select form-select-kv" required>
                             <option value="">-- Choose Cable Operator --</option>
