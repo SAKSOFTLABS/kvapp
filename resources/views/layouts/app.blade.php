@@ -629,7 +629,7 @@
                 html5QrCodeScanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 });
                 html5QrCodeScanner.render((decodedText) => {
                     if (activeBarcodeTargetInput) {
-                        $(activeBarcodeTargetInput).val(decodedText).trigger('change');
+                        $(activeBarcodeTargetInput).val(decodedText).trigger('change').trigger('barcode:scanned', [decodedText]);
                     }
                     html5QrCodeScanner.clear();
                     $('#cameraScannerModal').modal('hide');

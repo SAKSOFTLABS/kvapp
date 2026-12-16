@@ -76,7 +76,17 @@
                 <tr>
                     <td>{{ $idx + 1 }}</td>
                     <td>
-                        <div class="fw-bold text-dark"><i class="bi bi-upc-scan text-primary me-1"></i> {{ $item->barcode_number }}</div>
+                        @php
+                            $isTempItem = $item->setTopBox
+                                ? $item->setTopBox->isTemporaryBarcode()
+                                : \App\Models\SetTopBox::matchesTemporaryPattern($item->barcode_number);
+                        @endphp
+                        <div class="fw-bold text-dark">
+                            <i class="bi {{ $isTempItem ? 'bi-tag-fill text-warning' : 'bi-upc-scan text-primary' }} me-1"></i> {{ $item->barcode_number }}
+                            @if($isTempItem)
+                                <span class="badge bg-warning text-dark border border-warning-subtle ms-1" style="font-size: 0.68rem;">TEMP</span>
+                            @endif
+                        </div>
                     </td>
                     <td>{{ $item->setTopBox->box_name ?? 'N/A' }}</td>
                     <td>

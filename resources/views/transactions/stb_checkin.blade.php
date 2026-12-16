@@ -54,12 +54,15 @@
                 <!-- Barcode Scan Field -->
                 <div class="p-3 bg-light rounded-3 border mb-3">
                     <label class="form-label fw-bold small text-dark"><i class="bi bi-qr-code-scan me-1 text-primary"></i> Bulk Barcode Scanner (Scan & Add to Voucher Grid)</label>
-                    <div class="input-group">
+                    <div class="input-group flex-wrap flex-md-nowrap">
                         <button class="btn btn-outline-secondary px-3" type="button" onclick="startCameraScanner('#scan_barcode_input')" title="Click to scan barcode using camera">
                             <i class="bi bi-camera-fill text-primary fs-5"></i>
                         </button>
+                        <button class="btn btn-warning text-dark fw-bold px-3 text-nowrap" type="button" id="btnGenerateTempCode" title="Generate sequential temporary barcode (T001, T002, ...)">
+                            <i class="bi bi-plus-lg me-1"></i> Temporary Code
+                        </button>
                         <input type="text" id="scan_barcode_input" class="form-control form-control-kv fs-5 fw-bold" placeholder="Scan barcode with laser scanner or camera..." autofocus>
-                        <button class="btn btn-primary btn-kv-primary px-4" type="button" id="btnAddScanToVoucher">
+                        <button class="btn btn-primary btn-kv-primary px-4 text-nowrap" type="button" id="btnAddScanToVoucher">
                             <i class="bi bi-plus-lg me-1"></i> Add to Voucher
                         </button>
                     </div>
@@ -195,22 +198,23 @@
     </div>
 </div>
 
-<!-- Auto Quick Registration Modal for Unregistered Barcodes -->
+<!-- Auto Quick Registration / Temporary STB Modal -->
 <div class="modal fade" id="autoRegisterModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
             <form id="quickRegisterForm" onsubmit="return false;">
-                <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle-fill me-2"></i> Register New STB Unit</h5>
+                <input type="hidden" id="auto_is_temporary" value="0">
+                <div class="modal-header bg-primary text-white" id="autoRegisterModalHeader">
+                    <h5 class="modal-title fw-bold" id="autoRegisterModalTitle"><i class="bi bi-plus-circle-fill me-2"></i> Register New STB Unit</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" id="closeRegisterModalBtn"></button>
                 </div>
                 <div class="modal-body text-start">
-                    <div class="alert alert-warning py-2 small mb-3">
+                    <div class="alert alert-warning py-2 small mb-3" id="autoRegisterModalAlert">
                         <i class="bi bi-exclamation-triangle-fill me-1"></i> Barcode not found in database. Complete registration to add into active voucher.
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label fw-bold small">Scanned Barcode Number (Auto-Filled) *</label>
+                        <label class="form-label fw-bold small" id="autoBarcodeLabel">Scanned Barcode Number (Auto-Filled) *</label>
                         <input type="text" name="barcode_number" id="auto_barcode_number" class="form-control form-control-kv bg-light fw-bold text-primary fs-5" readonly required>
                     </div>
 
@@ -242,7 +246,11 @@
 @push('scripts')
 <script>
     let scannedBoxIds = new Set();
+    let scannedBarcodes = new Set();
+    let stagedTempBarcodes = new Set();
+    let generatedTempCodes = new Set();
     let gridCounter = 0;
+    let tempInputIndex = 0;
     let operatorSelect = null;
 
     $(document).ready(function() {
@@ -257,8 +265,49 @@
         }
     });
 
+    function escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    // Generate sequential temporary barcode (T001, T002, T003...) persistently in DB
+    $('#btnGenerateTempCode').on('click', function(e) {
+        e.preventDefault();
+        let $btn = $(this);
+        let originalHtml = $btn.html();
+        $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Generating...');
+
+        $.ajax({
+            url: "{{ route('stb-checkin.generate-temp-code') }}",
+            type: "POST",
+            headers: { 'Accept': 'application/json' },
+            data: { _token: "{{ csrf_token() }}" },
+            success: function(res) {
+                if (res.success && res.barcode) {
+                    let code = String(res.barcode).toUpperCase().trim();
+                    generatedTempCodes.add(code);
+                    $('#scan_barcode_input').val(code).focus().select();
+                    showScanAlert('info', 'bi-tag-fill', `Temporary barcode ${code} generated! Click "+ Add to Voucher" (or press Enter) to select Box Model and add it.`);
+                } else {
+                    showScanAlert('danger', 'bi-x-circle-fill', res.message || 'Could not generate temporary barcode.');
+                }
+            },
+            error: function(xhr) {
+                let msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Failed to generate temporary barcode.';
+                showScanAlert('danger', 'bi-x-circle-fill', msg);
+            },
+            complete: function() {
+                $btn.prop('disabled', false).html(originalHtml);
+            }
+        });
+    });
+
     // Prevent form submit on Enter key inside barcode scanner input and trigger lookup
-    $('#scan_barcode_input').on('keydown keypress', function(e) {
+    $('#scan_barcode_input').on('keydown', function(e) {
         if (e.key === 'Enter' || e.keyCode === 13) {
             e.preventDefault();
             processBarcodeLookup();
@@ -266,10 +315,67 @@
         }
     });
 
+    // Automatically process barcode when scanned via camera modal
+    $('#scan_barcode_input').on('barcode:scanned', function() {
+        processBarcodeLookup();
+    });
+
     $('#btnAddScanToVoucher').on('click', function(e) {
         e.preventDefault();
         processBarcodeLookup();
     });
+
+    function openRegisterModal(barcode, isTemporary) {
+        $('#auto_barcode_number').val(barcode);
+        $('#auto_is_temporary').val(isTemporary ? '1' : '0');
+        $('#auto_box_model_id').val('');
+        $('#auto_remarks').val('');
+
+        if (isTemporary) {
+            $('#autoRegisterModalHeader').removeClass('bg-primary text-white').addClass('bg-warning text-dark');
+            $('#closeRegisterModalBtn').removeClass('btn-close-white');
+            $('#autoRegisterModalTitle').html('<i class="bi bi-tag-fill me-2"></i> Assign Temporary STB Details');
+            $('#autoRegisterModalAlert')
+                .removeClass('alert-warning')
+                .addClass('alert-info')
+                .html('<i class="bi bi-info-circle-fill me-1"></i> Temporary Barcode <strong>' + escapeHtml(barcode) + '</strong>: Select STB Box Model and enter remarks. The STB item record will be created automatically when you save this voucher.');
+            $('#autoBarcodeLabel').text('Temporary Barcode (Auto-Generated) *');
+            $('#btnSubmitQuickRegister').text('Add Temporary STB to Voucher Grid');
+        } else {
+            $('#autoRegisterModalHeader').removeClass('bg-warning text-dark').addClass('bg-primary text-white');
+            $('#closeRegisterModalBtn').addClass('btn-close-white');
+            $('#autoRegisterModalTitle').html('<i class="bi bi-plus-circle-fill me-2"></i> Register New STB Unit');
+            $('#autoRegisterModalAlert')
+                .removeClass('alert-info')
+                .addClass('alert-warning')
+                .html('<i class="bi bi-exclamation-triangle-fill me-1"></i> Barcode not found in database. Complete registration to add into active voucher.');
+            $('#autoBarcodeLabel').text('Scanned Barcode Number (Auto-Filled) *');
+            $('#btnSubmitQuickRegister').text('Register & Add to Voucher Grid');
+        }
+
+        let modalEl = document.getElementById('autoRegisterModal');
+        let modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modal.show();
+
+        setTimeout(function() {
+            $('#auto_box_model_id').focus();
+        }, 300);
+    }
+
+    function closeRegisterModal() {
+        let modalEl = document.getElementById('autoRegisterModal');
+        let modal = bootstrap.Modal.getInstance(modalEl);
+        if (modal) {
+            modal.hide();
+        } else {
+            $('#autoRegisterModal').modal('hide');
+        }
+
+        setTimeout(function() {
+            $('.modal-backdrop').remove();
+            $('body').removeClass('modal-open').css('overflow', '');
+        }, 300);
+    }
 
     function processBarcodeLookup() {
         let barcode = $('#scan_barcode_input').val().trim();
@@ -283,6 +389,13 @@
 
         if (!barcode) return;
 
+        let normalizedCode = barcode.toUpperCase();
+        if (scannedBarcodes.has(normalizedCode)) {
+            showScanAlert('danger', 'bi-exclamation-octagon-fill', 'Barcode ' + barcode + ' is already added to this voucher!');
+            $('#scan_barcode_input').val('').focus();
+            return;
+        }
+
         // Perform AJAX Barcode Lookup
         $.ajax({
             url: "{{ route('stb-checkin.lookup') }}",
@@ -291,21 +404,23 @@
             success: function(res) {
                 if (res.success) {
                     if (res.found) {
-                        // Existing Box -> Add to Voucher Grid
+                        // Scenario A: Existing Box (regular or previously created temporary box) -> Add directly
                         addBoxToVoucherGrid(res.box);
                         $('#scan_barcode_input').val('').focus();
                     } else {
-                        // Unregistered Box -> Open Auto Registration Modal
-                        showScanAlert('warning', 'bi-exclamation-triangle-fill', 'Unregistered Barcode (' + res.barcode + ')! Please select box model to register.');
-                        $('#auto_barcode_number').val(res.barcode);
+                        let isTemp = generatedTempCodes.has(normalizedCode) || Boolean(res.is_temporary);
+                        let displayBarcode = isTemp ? normalizedCode : res.barcode;
+
                         $('#scan_barcode_input').val('');
-                        $('#auto_box_model_id').val('');
-                        $('#auto_remarks').val('');
-                        
-                        // Open Bootstrap 5 Modal
-                        let modalEl = document.getElementById('autoRegisterModal');
-                        let modal = bootstrap.Modal.getOrCreateInstance(modalEl);
-                        modal.show();
+                        if (isTemp) {
+                            // Scenario C: Temporary Barcode -> Select Box Model & stage into voucher (auto-created on voucher save)
+                            showScanAlert('info', 'bi-tag-fill', 'Temporary Barcode (' + displayBarcode + ') ready. Select Box Model to add to voucher.');
+                        } else {
+                            // Scenario B: Unknown Regular Barcode -> Open Quick Registration Modal
+                            showScanAlert('warning', 'bi-exclamation-triangle-fill', 'Unregistered Barcode (' + displayBarcode + ')! Please select box model to register.');
+                        }
+
+                        openRegisterModal(displayBarcode, isTemp);
                     }
                 }
             },
@@ -315,9 +430,10 @@
         });
     }
 
-    // Prevent voucher submission if no boxes are scanned into grid
+    // Prevent voucher submission if no boxes (regular or temporary) are in grid
     $('#voucherForm').on('submit', function(e) {
-        if (scannedBoxIds.size === 0) {
+        let totalBoxes = scannedBoxIds.size + stagedTempBarcodes.size;
+        if (totalBoxes === 0) {
             e.preventDefault();
             showScanAlert('danger', 'bi-exclamation-octagon-fill', 'Please scan at least one STB box into the grid before saving the check-in voucher.');
             alert('Please scan at least one STB box into the grid before saving the check-in voucher.');
@@ -326,24 +442,57 @@
         }
     });
 
-    // Handle Quick Register Form Submit on Enter key inside modal
+    // Handle Quick Register / Temporary Modal Form Submit on Enter key inside modal
     $('#quickRegisterForm').on('submit', function(e) {
         e.preventDefault();
         $('#btnSubmitQuickRegister').click();
         return false;
     });
 
-    // Handle Quick Register Form Submit via AJAX
+    // Handle Quick Register (regular) OR Stage Temporary STB (deferred creation on voucher submit)
     $('#btnSubmitQuickRegister').on('click', function() {
         let modelId = $('#auto_box_model_id').val();
-        let barcode = $('#auto_barcode_number').val();
-        let remarks = $('#auto_remarks').val();
+        let modelName = $('#auto_box_model_id option:selected').text();
+        let barcode = $('#auto_barcode_number').val().trim();
+        let remarks = $('#auto_remarks').val().trim();
+        let isTemp = $('#auto_is_temporary').val() === '1';
 
         if (!modelId) {
             alert('Please select a Box Model.');
             $('#auto_box_model_id').focus();
             return;
         }
+
+        // Scenario C: Temporary Barcode -> Stage in voucher grid; created in DB when voucher is submitted
+        if (isTemp) {
+            let normalizedCode = barcode.toUpperCase();
+            if (scannedBarcodes.has(normalizedCode)) {
+                alert('Temporary barcode ' + normalizedCode + ' is already added to this voucher!');
+                return;
+            }
+
+            closeRegisterModal();
+            $('#auto_box_model_id').val('');
+            $('#auto_remarks').val('');
+
+            addTempBoxToVoucherGrid({
+                barcode_number: normalizedCode,
+                box_model_id: modelId,
+                box_name: modelName,
+                remarks: remarks
+            });
+
+            showScanAlert('success', 'bi-tag-fill', 'Temporary STB ' + normalizedCode + ' (' + modelName + ') added to voucher grid. It will be saved automatically on voucher submission.');
+
+            setTimeout(() => {
+                $('#scan_barcode_input').focus();
+            }, 400);
+            return;
+        }
+
+        // Scenario B: Unknown Regular Barcode -> Quick register immediately via AJAX
+        let $btn = $(this);
+        $btn.prop('disabled', true);
 
         $.ajax({
             url: "{{ route('stb-checkin.register') }}",
@@ -353,34 +502,19 @@
                 _token: "{{ csrf_token() }}",
                 box_model_id: modelId,
                 barcode_number: barcode,
-                remarks: remarks
+                remarks: remarks,
+                is_temporary: 0
             },
             success: function(res) {
                 if (res.success && res.box) {
-                    // Close Bootstrap 5 Modal reliably
-                    let modalEl = document.getElementById('autoRegisterModal');
-                    let modal = bootstrap.Modal.getInstance(modalEl);
-                    if (modal) {
-                        modal.hide();
-                    } else {
-                        $('#autoRegisterModal').modal('hide');
-                    }
+                    closeRegisterModal();
 
-                    // Remove lingering backdrop & overflow lock
-                    setTimeout(function() {
-                        $('.modal-backdrop').remove();
-                        $('body').removeClass('modal-open').css('overflow', '');
-                    }, 300);
-
-                    // Reset modal fields
                     $('#auto_box_model_id').val('');
                     $('#auto_remarks').val('');
 
-                    // Add box to voucher table grid automatically
                     addBoxToVoucherGrid(res.box);
                     showScanAlert('success', 'bi-check-circle-fill', 'New STB ' + res.box.barcode_number + ' registered and added to voucher grid!');
-                    
-                    // Return focus to barcode scan input for next scan
+
                     setTimeout(() => {
                         $('#scan_barcode_input').focus();
                     }, 400);
@@ -392,32 +526,43 @@
                     errorMsg = xhr.responseJSON.message;
                 }
                 alert(errorMsg);
+            },
+            complete: function() {
+                $btn.prop('disabled', false);
             }
         });
     });
 
     function addBoxToVoucherGrid(box) {
-        if (scannedBoxIds.has(box.id)) {
+        let normalizedCode = String(box.barcode_number || '').toUpperCase().trim();
+        if (scannedBoxIds.has(box.id) || scannedBarcodes.has(normalizedCode)) {
             showScanAlert('danger', 'bi-exclamation-octagon-fill', 'Barcode ' + box.barcode_number + ' is already added to this voucher!');
             return;
         }
 
         scannedBoxIds.add(box.id);
+        scannedBarcodes.add(normalizedCode);
         gridCounter++;
 
         $('#emptyGridRow').addClass('d-none');
 
+        let tempBadge = box.is_temporary
+            ? ' <span class="badge bg-warning text-dark border border-warning-subtle ms-1" style="font-size: 0.68rem;">TEMP</span>'
+            : '';
+
         let rowHtml = `
-        <tr id="gridRow_${box.id}" class="table-success align-middle">
-            <td class="fw-bold">${gridCounter}</td>
+        <tr id="gridRow_${box.id}" data-barcode="${escapeHtml(normalizedCode)}" class="table-success align-middle">
+            <td class="fw-bold row-seq">${gridCounter}</td>
             <td>
-                <div class="fw-bold text-dark"><i class="bi bi-upc-scan me-1 text-primary"></i> ${box.barcode_number}</div>
+                <div class="fw-bold text-dark">
+                    <i class="bi bi-upc-scan me-1 text-primary"></i> ${escapeHtml(box.barcode_number)}${tempBadge}
+                </div>
                 <input type="hidden" name="box_ids[]" value="${box.id}">
             </td>
-            <td>${box.box_name}</td>
-            <td><span class="badge ${box.status_badge_class || 'bg-warning-subtle text-warning'} rounded-pill px-3 py-1 fw-bold fs-8">${box.status_label || 'Complaint'}</span></td>
+            <td>${escapeHtml(box.box_name)}</td>
+            <td><span class="badge ${box.status_badge_class || 'bg-warning-subtle text-warning'} rounded-pill px-3 py-1 fw-bold fs-8">${escapeHtml(box.status_label || 'Complaint')}</span></td>
             <td class="text-end">
-                <button type="button" class="btn btn-sm btn-outline-danger rounded-3" onclick="removeBoxFromVoucherGrid(${box.id})">
+                <button type="button" class="btn btn-sm btn-outline-danger rounded-3" onclick="removeBoxFromVoucherGrid(${box.id}, '${escapeHtml(normalizedCode)}')">
                     <i class="bi bi-trash"></i>
                 </button>
             </td>
@@ -428,18 +573,94 @@
         showScanAlert('success', 'bi-check-circle-fill', 'STB Barcode ' + box.barcode_number + ' added to grid.');
     }
 
-    function removeBoxFromVoucherGrid(boxId) {
+    function addTempBoxToVoucherGrid(tempBox) {
+        let normalizedCode = String(tempBox.barcode_number || '').toUpperCase().trim();
+        if (scannedBarcodes.has(normalizedCode)) {
+            showScanAlert('danger', 'bi-exclamation-octagon-fill', 'Temporary barcode ' + normalizedCode + ' is already added to this voucher!');
+            return;
+        }
+
+        scannedBarcodes.add(normalizedCode);
+        stagedTempBarcodes.add(normalizedCode);
+        gridCounter++;
+        let idx = tempInputIndex++;
+        let rowDomId = 'gridRow_temp_' + idx;
+
+        $('#emptyGridRow').addClass('d-none');
+
+        let remarksHint = tempBox.remarks
+            ? `<div class="text-muted" style="font-size: 0.72rem;">${escapeHtml(tempBox.remarks)}</div>`
+            : '';
+
+        let rowHtml = `
+        <tr id="${rowDomId}" data-barcode="${escapeHtml(normalizedCode)}" class="table-warning align-middle">
+            <td class="fw-bold row-seq">${gridCounter}</td>
+            <td>
+                <div class="fw-bold text-dark">
+                    <i class="bi bi-tag-fill me-1 text-warning"></i> ${escapeHtml(normalizedCode)}
+                    <span class="badge bg-warning text-dark border border-warning-subtle ms-1" style="font-size: 0.68rem;">TEMP</span>
+                </div>
+                <input type="hidden" name="temp_boxes[${idx}][barcode_number]" value="${escapeHtml(normalizedCode)}">
+                <input type="hidden" name="temp_boxes[${idx}][box_model_id]" value="${escapeHtml(tempBox.box_model_id)}">
+                <input type="hidden" name="temp_boxes[${idx}][remarks]" value="${escapeHtml(tempBox.remarks)}">
+            </td>
+            <td>
+                <div class="fw-semibold">${escapeHtml(tempBox.box_name)}</div>
+                ${remarksHint}
+            </td>
+            <td>
+                <span class="badge bg-warning-subtle text-dark border border-warning rounded-pill px-3 py-1 fw-bold fs-8">
+                    Temporary (Auto-Creates on Save)
+                </span>
+            </td>
+            <td class="text-end">
+                <button type="button" class="btn btn-sm btn-outline-danger rounded-3" onclick="removeTempBoxFromVoucherGrid('${rowDomId}', '${escapeHtml(normalizedCode)}')">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </td>
+        </tr>`;
+
+        $('#voucherGridTableBody').append(rowHtml);
+        updateVoucherBoxCount();
+    }
+
+    function removeBoxFromVoucherGrid(boxId, normalizedCode) {
         $(`#gridRow_${boxId}`).remove();
         scannedBoxIds.delete(boxId);
+        if (normalizedCode) {
+            scannedBarcodes.delete(normalizedCode);
+        }
+        renumberGridRows();
         updateVoucherBoxCount();
 
-        if (scannedBoxIds.size === 0) {
+        if (scannedBoxIds.size + stagedTempBarcodes.size === 0) {
             $('#emptyGridRow').removeClass('d-none');
         }
     }
 
+    function removeTempBoxFromVoucherGrid(rowDomId, normalizedCode) {
+        $(`#${rowDomId}`).remove();
+        stagedTempBarcodes.delete(normalizedCode);
+        scannedBarcodes.delete(normalizedCode);
+        renumberGridRows();
+        updateVoucherBoxCount();
+
+        if (scannedBoxIds.size + stagedTempBarcodes.size === 0) {
+            $('#emptyGridRow').removeClass('d-none');
+        }
+    }
+
+    function renumberGridRows() {
+        let seq = 0;
+        $('#voucherGridTableBody tr').not('#emptyGridRow').each(function() {
+            seq++;
+            $(this).find('.row-seq').text(seq);
+        });
+        gridCounter = seq;
+    }
+
     function updateVoucherBoxCount() {
-        let count = scannedBoxIds.size;
+        let count = scannedBoxIds.size + stagedTempBarcodes.size;
         $('#voucherBoxCountBadge').text(count + ' STB Units');
     }
 
@@ -467,7 +688,10 @@
                 </tr>
             `);
             scannedBoxIds.clear();
+            scannedBarcodes.clear();
+            stagedTempBarcodes.clear();
             gridCounter = 0;
+            tempInputIndex = 0;
             updateVoucherBoxCount();
             if (operatorSelect) {
                 operatorSelect.clear();

@@ -76,8 +76,11 @@
             <tr>
                 <td>
                     <div class="d-flex align-items-center gap-2">
-                        <i class="bi bi-upc-scan fs-4 text-primary"></i>
+                        <i class="bi {{ $box->isTemporaryBarcode() ? 'bi-tag-fill text-warning' : 'bi-upc-scan text-primary' }} fs-4"></i>
                         <code class="fw-bold fs-6 text-dark">{{ $box->barcode_number }}</code>
+                        @if($box->isTemporaryBarcode())
+                            <span class="badge bg-warning text-dark border border-warning-subtle" style="font-size: 0.68rem;">TEMP</span>
+                        @endif
                     </div>
                 </td>
                 <td>

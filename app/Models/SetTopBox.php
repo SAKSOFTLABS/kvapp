@@ -16,10 +16,26 @@ class SetTopBox extends Model
         'operator_id',
         'box_name',
         'barcode_number',
+        'is_temporary',
         'remarks',
         'status',
         'stb_status',
     ];
+
+    protected $casts = [
+        'is_temporary' => 'boolean',
+    ];
+
+    public static function matchesTemporaryPattern(?string $barcode): bool
+    {
+        return preg_match('/^T\d{3,}$/i', trim((string) $barcode)) === 1;
+    }
+
+    public function isTemporaryBarcode(): bool
+    {
+        return (bool) ($this->attributes['is_temporary'] ?? false)
+            || self::matchesTemporaryPattern($this->barcode_number);
+    }
 
     public function boxModel()
     {

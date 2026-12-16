@@ -241,8 +241,16 @@
                     @endphp
                     <tr>
                         <td class="text-center fw-bold text-muted">{{ $idx + 1 }}</td>
+                        @php
+                            $isTempPrint = $item->setTopBox
+                                ? $item->setTopBox->isTemporaryBarcode()
+                                : \App\Models\SetTopBox::matchesTemporaryPattern($item->barcode_number);
+                        @endphp
                         <td>
                             <span class="barcode-text text-dark">{{ $item->barcode_number }}</span>
+                            @if($isTempPrint)
+                                <span class="badge-intake bg-warning text-dark border border-warning ms-1">TEMP</span>
+                            @endif
                         </td>
                         <td class="model-text text-dark">{{ $modelName }}</td>
                         <td class="text-center">
