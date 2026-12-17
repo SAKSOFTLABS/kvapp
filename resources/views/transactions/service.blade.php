@@ -295,12 +295,14 @@
         }
     }
 
-    // Barcode Lookup Trigger
-    $('#btnLookupStb, #service_barcode_scan_input').on('click keyup change', function(e) {
-        if (e.type === 'keyup' && e.key !== 'Enter') return;
+    // Barcode Lookup Handler (USB/Bluetooth laser scanner, Enter key, button click, and camera scan)
+    let isLookingUpServiceBarcode = false;
 
+    function lookupServiceBarcode() {
         let barcode = $('#service_barcode_scan_input').val().trim();
-        if (!barcode) return;
+        if (!barcode || isLookingUpServiceBarcode) return;
+
+        isLookingUpServiceBarcode = true;
 
         $.ajax({
             url: "{{ route('stb-checkin.lookup') }}",
@@ -317,16 +319,50 @@
                     }
                     $('#selected_set_top_box_id').val(res.box.id);
                     displayStbSummaryCard(res.box);
-                    $('#service_barcode_scan_input').val('');
+                    $('#service_barcode_scan_input').val('').focus();
                 } else {
                     alert('Barcode ' + barcode + ' not found in database. Please check barcode number.');
+                    $('#service_barcode_scan_input').select().focus();
                 }
+            },
+            error: function(xhr) {
+                let msg = (xhr.responseJSON && (xhr.responseJSON.error || xhr.responseJSON.message))
+                    ? (xhr.responseJSON.error || xhr.responseJSON.message)
+                    : 'Failed to look up barcode. Please try again.';
+                alert(msg);
+            },
+            complete: function() {
+                isLookingUpServiceBarcode = false;
             }
         });
+    }
+
+    // Prevent premature form submission when laser scanner sends Enter key
+    $('#service_barcode_scan_input').on('keydown', function(e) {
+        if (e.key === 'Enter' || e.keyCode === 13) {
+            e.preventDefault();
+            lookupServiceBarcode();
+            return false;
+        }
+    });
+
+    // Trigger lookup automatically after camera scan completes
+    $('#service_barcode_scan_input').on('barcode:scanned', function() {
+        lookupServiceBarcode();
+    });
+
+    // Trigger lookup on button click
+    $('#btnLookupStb').on('click', function(e) {
+        e.preventDefault();
+        lookupServiceBarcode();
     });
 
     function displayStbSummaryCard(boxObj) {
-        $('#cardBarcode').text(boxObj.barcode_number);
+        let barcodeHtml = $('<div>').text(boxObj.barcode_number).html();
+        if (boxObj.is_temporary) {
+            barcodeHtml += ' <span class="badge bg-warning text-dark border border-warning-subtle ms-1" style="font-size: 0.7rem;">TEMP</span>';
+        }
+        $('#cardBarcode').html(barcodeHtml);
         $('#cardBoxName').text(boxObj.box_name);
         $('#cardOperator').text(boxObj.operator_name || 'Unassigned');
         $('#stbSummaryCard').removeClass('d-none');

@@ -57,10 +57,14 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/reports/detailed-service/export-csv', [DetailedServiceReportController::class, 'exportCsv'])->name('reports.detailed-service.export');
     Route::get('/reports/detailed-service/print', [DetailedServiceReportController::class, 'printReport'])->name('reports.detailed-service.print');
 
+    // Read-only STB Barcode Lookup API (shared by Check-In, Service Section, and QC)
+    Route::middleware(['role:admin,front_office,staff,service,qc'])->group(function () {
+        Route::get('/transactions/stb-checkin/lookup', [StbCheckInController::class, 'lookupBarcode'])->name('stb-checkin.lookup');
+    });
+
     // STB Check-In Voucher Module (Admin, Front Office, Manager)
     Route::middleware(['role:admin,front_office,staff'])->group(function () {
         Route::get('/transactions/stb-checkin', [StbCheckInController::class, 'index'])->name('stb-checkin.index');
-        Route::get('/transactions/stb-checkin/lookup', [StbCheckInController::class, 'lookupBarcode'])->name('stb-checkin.lookup');
         Route::post('/transactions/stb-checkin/generate-temp-code', [StbCheckInController::class, 'generateTempCode'])->name('stb-checkin.generate-temp-code');
         Route::post('/transactions/stb-checkin/register', [StbCheckInController::class, 'quickRegister'])->name('stb-checkin.register');
         Route::post('/transactions/stb-checkin/store-voucher', [StbCheckInController::class, 'storeVoucher'])->name('stb-checkin.store-voucher');
