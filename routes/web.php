@@ -102,6 +102,7 @@ Route::middleware(['auth'])->group(function () {
 
     // QC Inspection Module (Admin, QC, Service Tech, Manager)
     Route::get('/transactions/qc-check', [QcCheckController::class, 'index'])->name('qc.index');
+    Route::get('/transactions/qc-check/lookup', [QcCheckController::class, 'lookupBarcode'])->name('qc.lookup');
     Route::post('/transactions/qc-check', [QcCheckController::class, 'store'])->name('qc.store');
     Route::put('/transactions/qc-check/{id}', [QcCheckController::class, 'update'])->name('qc.update');
     Route::delete('/transactions/qc-check/{id}', [QcCheckController::class, 'destroy'])->name('qc.destroy');

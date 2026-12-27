@@ -10,20 +10,23 @@
     </div>
 </div>
 
-<!-- Search & Filter -->
+<!-- Scan STB Box Barcode & Perform QC -->
 <div class="kv-card mb-4 p-3">
-    <form action="{{ route('qc.index') }}" method="GET" class="row g-2 align-items-center">
-        <div class="col-12 col-md-8">
-            <div class="input-group input-group-sm">
-                <span class="input-group-text bg-transparent border-end-0"><i class="bi bi-search text-muted"></i></span>
-                <input type="text" name="search" class="form-control form-control-kv border-start-0" placeholder="Search by barcode, model, cable operator..." value="{{ request('search') }}">
-            </div>
-        </div>
-        <div class="col-12 col-md-4 d-flex gap-2">
-            <button type="submit" class="btn btn-primary btn-sm btn-kv-primary w-100">Filter</button>
-            <a href="{{ route('qc.index') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
-        </div>
-    </form>
+    <h6 class="fw-bold mb-2 text-dark">
+        <i class="bi bi-qr-code-scan text-success me-2"></i> Scan STB Box Barcode
+    </h6>
+    <div class="input-group">
+        <button class="btn btn-outline-secondary px-3" type="button" onclick="startCameraScanner('#qc_barcode_scan_input')" title="Scan barcode with camera">
+            <i class="bi bi-camera-fill text-primary fs-5"></i>
+        </button>
+        <input type="text" id="qc_barcode_scan_input" class="form-control form-control-kv fs-5 fw-bold" placeholder="Scan STB barcode with laser scanner or camera to perform QC..." autofocus>
+        <button class="btn btn-kv-accent px-4 fw-bold text-nowrap" type="button" id="btnQcScanLookup">
+            <i class="bi bi-patch-check me-1"></i> Scan &amp; Perform QC
+        </button>
+    </div>
+    <div id="qcScanStatusAlert" class="alert d-none py-2 px-3 rounded-3 small mt-3 mb-0">
+        <i class="me-1" id="qcScanStatusIcon"></i> <span id="qcScanStatusText"></span>
+    </div>
 </div>
 
 <div class="row g-4 mb-4">
@@ -290,4 +293,165 @@
         </div>
     </div>
 </div>
+
+<!-- Quick Scan Perform QC Modal -->
+<div class="modal fade" id="scanQcModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <form action="{{ route('qc.store') }}" method="POST" id="scanQcForm">
+                @csrf
+                <input type="hidden" name="set_top_box_id" id="scan_qc_box_id" required>
+                <input type="hidden" name="service_transaction_id" id="scan_qc_service_id">
+
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-patch-check-fill me-2"></i> QC Test Verification</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-start">
+                    <div class="p-3 bg-light rounded-3 mb-3 border">
+                        <div class="row g-2 small">
+                            <div class="col-6"><strong>STB Barcode:</strong> <span id="scan_qc_barcode" class="fw-bold text-primary font-monospace">--</span></div>
+                            <div class="col-6"><strong>Model:</strong> <span id="scan_qc_model">--</span></div>
+                            <div class="col-6"><strong>Service Ticket #:</strong> <span id="scan_qc_ticket" class="fw-bold text-primary">--</span></div>
+                            <div class="col-6"><strong>Operator:</strong> <span id="scan_qc_operator">--</span></div>
+                            <div class="col-12"><strong>Serviced Technician:</strong> <span id="scan_qc_tech">--</span></div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">QC Test Result *</label>
+                        <div class="d-flex flex-column gap-2">
+                            <div class="form-check p-3 border rounded-3 bg-success-subtle text-success">
+                                <input class="form-check-input ms-0 me-2" type="radio" name="qc_status" id="scan_qc_pass" value="tested_ok" checked>
+                                <label class="form-check-label fw-bold" for="scan_qc_pass">
+                                    <i class="bi bi-check-circle-fill me-1"></i> TESTED OK (Pass QC - Ready for Operator Return)
+                                </label>
+                            </div>
+                            <div class="form-check p-3 border rounded-3 bg-warning-subtle text-warning">
+                                <input class="form-check-input ms-0 me-2" type="radio" name="qc_status" id="scan_qc_fail" value="complaint">
+                                <label class="form-check-label fw-bold" for="scan_qc_fail">
+                                    <i class="bi bi-arrow-counterclockwise me-1"></i> REJECT / RE-COMPLAINT (Return to Technician for Reservice)
+                                </label>
+                            </div>
+                            <div class="form-check p-3 border rounded-3 bg-danger-subtle text-danger">
+                                <input class="form-check-input ms-0 me-2" type="radio" name="qc_status" id="scan_qc_flash" value="flash">
+                                <label class="form-check-label fw-bold" for="scan_qc_flash">
+                                    <i class="bi bi-x-circle-fill me-1"></i> FLASH (Unrepairable Dead Box)
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">QC Test Remarks / Inspection Notes</label>
+                        <textarea name="remarks" id="scan_qc_remarks" class="form-control form-control-kv" rows="2" placeholder="e.g. Signal quality test passed 100%, tuner working fine."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top-0">
+                    <button type="button" class="btn btn-light rounded-3" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-kv-accent fw-bold px-4" id="btnSubmitScanQc">
+                        <i class="bi bi-check-circle-fill me-1"></i> Submit QC Result
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 @endsection
+
+@push('scripts')
+<script>
+    let isLookingUpQcBarcode = false;
+
+    function showQcScanAlert(type, icon, message) {
+        $('#qcScanStatusAlert')
+            .removeClass('d-none alert-success alert-warning alert-danger alert-info')
+            .addClass('alert-' + type);
+        $('#qcScanStatusIcon').removeClass().addClass('bi ' + icon);
+        $('#qcScanStatusText').text(message);
+    }
+
+    function lookupQcBarcode() {
+        let barcode = $('#qc_barcode_scan_input').val().trim();
+        if (!barcode || isLookingUpQcBarcode) return;
+
+        isLookingUpQcBarcode = true;
+        let $btn = $('#btnQcScanLookup');
+        let origHtml = $btn.html();
+        $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Checking...');
+
+        $.ajax({
+            url: "{{ route('qc.lookup') }}",
+            data: { barcode: barcode },
+            headers: { 'Accept': 'application/json' },
+            success: function(res) {
+                if (res.success && res.valid && res.box) {
+                    let b = res.box;
+                    $('#qcScanStatusAlert').addClass('d-none');
+
+                    $('#scan_qc_box_id').val(b.id);
+                    $('#scan_qc_service_id').val(b.service_transaction_id || '');
+
+                    let barcodeHtml = $('<div>').text(b.barcode_number).html();
+                    if (b.is_temporary) {
+                        barcodeHtml += ' <span class="badge bg-warning text-dark border border-warning-subtle ms-1" style="font-size: 0.65rem;">TEMP</span>';
+                    }
+                    $('#scan_qc_barcode').html(barcodeHtml);
+                    $('#scan_qc_model').text(b.box_name || 'N/A');
+                    $('#scan_qc_ticket').text(b.service_code || 'N/A');
+                    $('#scan_qc_operator').text(b.operator_name || 'Unassigned');
+                    $('#scan_qc_tech').text((b.technician_name || 'N/A') + (b.service_date ? ' (' + b.service_date + ')' : ''));
+
+                    $('#scan_qc_pass').prop('checked', true);
+                    $('#scan_qc_remarks').val('');
+                    $('#qc_barcode_scan_input').val('');
+
+                    let modalEl = document.getElementById('scanQcModal');
+                    let modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                    modal.show();
+                } else {
+                    let alertType = res.found ? 'warning' : 'danger';
+                    let alertIcon = res.found ? 'bi-exclamation-triangle-fill' : 'bi-x-circle-fill';
+                    showQcScanAlert(alertType, alertIcon, res.message || ('Barcode ' + barcode + ' is not eligible for QC.'));
+                    $('#qc_barcode_scan_input').select().focus();
+                }
+            },
+            error: function(xhr) {
+                let msg = (xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.error))
+                    ? (xhr.responseJSON.message || xhr.responseJSON.error)
+                    : 'Failed to look up STB barcode for QC.';
+                showQcScanAlert('danger', 'bi-x-circle-fill', msg);
+            },
+            complete: function() {
+                isLookingUpQcBarcode = false;
+                $btn.prop('disabled', false).html(origHtml);
+            }
+        });
+    }
+
+    // USB/Bluetooth laser scanner (Enter key)
+    $('#qc_barcode_scan_input').on('keydown', function(e) {
+        if (e.key === 'Enter' || e.keyCode === 13) {
+            e.preventDefault();
+            lookupQcBarcode();
+            return false;
+        }
+    });
+
+    // Camera scanner completion event
+    $('#qc_barcode_scan_input').on('barcode:scanned', function() {
+        lookupQcBarcode();
+    });
+
+    // Manual button click
+    $('#btnQcScanLookup').on('click', function(e) {
+        e.preventDefault();
+        lookupQcBarcode();
+    });
+
+    // Return focus to scanner input whenever QC modal closes
+    $('#scanQcModal').on('hidden.bs.modal', function() {
+        $('#qc_barcode_scan_input').focus();
+    });
+</script>
+@endpush

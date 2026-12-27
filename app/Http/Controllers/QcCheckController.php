@@ -82,6 +82,72 @@ class QcCheckController extends Controller
         return view('qc.index', compact('pendingBoxes', 'qcLogs'));
     }
 
+    /**
+     * AJAX Barcode lookup for instant Scan & Perform QC
+     */
+    public function lookupBarcode(Request $request)
+    {
+        if (Auth::user()->isFrontOfficeOnly()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Access denied: QC Testing module is restricted for Front Office staff.',
+            ], 403);
+        }
+
+        $barcode = trim((string) $request->get('barcode', ''));
+        if ($barcode === '') {
+            return response()->json([
+                'success' => false,
+                'found' => false,
+                'valid' => false,
+                'message' => 'Please scan or enter a barcode number.',
+            ]);
+        }
+
+        $box = SetTopBox::with(['boxModel', 'operator', 'serviceHistory.technician'])
+            ->where('barcode_number', $barcode)
+            ->first();
+
+        if (!$box) {
+            return response()->json([
+                'success' => true,
+                'found' => false,
+                'valid' => false,
+                'message' => "Barcode '{$barcode}' was not found in the database.",
+            ]);
+        }
+
+        if ($box->isDelivered() || $box->stb_status !== 'service_done') {
+            return response()->json([
+                'success' => true,
+                'found' => true,
+                'valid' => false,
+                'message' => "STB '{$box->barcode_number}' is not awaiting QC testing. Current status: {$box->status_label}.",
+            ]);
+        }
+
+        $lastService = $box->serviceHistory->first();
+
+        return response()->json([
+            'success' => true,
+            'found' => true,
+            'valid' => true,
+            'box' => [
+                'id' => $box->id,
+                'barcode_number' => $box->barcode_number,
+                'is_temporary' => $box->isTemporaryBarcode(),
+                'box_name' => $box->box_name,
+                'operator_name' => $box->operator ? $box->operator->operator_name : 'Unassigned',
+                'service_transaction_id' => $lastService ? $lastService->id : null,
+                'service_code' => $lastService ? $lastService->service_code : 'N/A',
+                'technician_name' => ($lastService && $lastService->technician) ? $lastService->technician->name : 'N/A',
+                'service_date' => $lastService ? \Carbon\Carbon::parse($lastService->service_date)->format('d M Y') : '',
+                'stb_status' => $box->stb_status,
+                'status_label' => $box->status_label,
+            ],
+        ]);
+    }
+
     public function store(Request $request)
     {
         if (Auth::user()->isFrontOfficeOnly()) {
