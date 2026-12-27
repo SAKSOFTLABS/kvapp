@@ -162,6 +162,12 @@ class OperatorController extends Controller
             'currently_delivered_boxes' => 0,
             'total_checkout_entries' => 0,
             'dead_boxes' => 0,
+            'dead_boxes_office' => 0,
+            'dead_boxes_operator' => 0,
+            'dead_office_flash' => 0,
+            'dead_office_software' => 0,
+            'dead_operator_flash' => 0,
+            'dead_operator_software' => 0,
             'flash_boxes' => 0,
             'software_issue_boxes' => 0,
             'sent_to_pud' => 0,
@@ -254,8 +260,65 @@ class OperatorController extends Controller
                 }
             }
 
-            $isDeadBox = in_array($box->stb_status, ['flash', 'software_issue'], true)
-                || ($latestQc && $latestQc->qc_status === 'flash' && $box->stb_status !== 'tested_ok');
+            // Determine Dead Box status & exact Dead Box Date from transaction records
+            $deadBoxDate = null;
+            foreach ($boxServices as $srv) {
+                $rem = (string) ($srv->remarks ?? '');
+                if (str_contains($rem, '[FLASH') || str_contains($rem, '[SOFTWARE ISSUE')) {
+                    $deadBoxDate = $srv->service_date;
+                    break;
+                }
+            }
+            foreach ($boxQcs as $qc) {
+                if ($qc->qc_status === 'flash') {
+                    if (!$deadBoxDate || (string) $qc->qc_date > (string) $deadBoxDate) {
+                        $deadBoxDate = $qc->qc_date;
+                    }
+                    break;
+                }
+            }
+
+            $latestCheckinDateStr = $globalLatestCheckin ? (string) $globalLatestCheckin->checkin_date : null;
+            $latestQcMarkedFlash = $latestQc
+                && $latestQc->qc_status === 'flash'
+                && !in_array($box->stb_status, ['tested_ok', 'service_done', 'complaint', 'reservice'], true)
+                && (!$latestCheckinDateStr || (string) $latestQc->qc_date >= $latestCheckinDateStr);
+
+            $isDeadBox = in_array($box->stb_status, ['flash', 'software_issue'], true) || $latestQcMarkedFlash;
+            if ($isDeadBox && !$deadBoxDate) {
+                $deadBoxDate = $box->updated_at
+                    ? Carbon::parse($box->updated_at)->toDateString()
+                    : ($box->created_at ? Carbon::parse($box->created_at)->toDateString() : null);
+            }
+
+            // Classify unique Dead Box into mutually exclusive Office vs Operator Handle categories
+            $deadCategory = null; // null | 'office' | 'operator'
+            if ($isDeadBox) {
+                $isSoftwareDead = ($box->stb_status === 'software_issue') || ($everSoftwareIssue && $box->stb_status !== 'flash');
+                if ($isCurrentlyDelivered) {
+                    $deadCategory = 'operator';
+                    $stats['dead_boxes_operator']++;
+                    if ($isSoftwareDead) {
+                        $stats['dead_operator_software']++;
+                    } else {
+                        $stats['dead_operator_flash']++;
+                    }
+                } else {
+                    $deadCategory = 'office';
+                    $stats['dead_boxes_office']++;
+                    if ($isSoftwareDead) {
+                        $stats['dead_office_software']++;
+                    } else {
+                        $stats['dead_office_flash']++;
+                    }
+                }
+                $stats['dead_boxes'] = $stats['dead_boxes_office'] + $stats['dead_boxes_operator'];
+                if ($isSoftwareDead) {
+                    $stats['software_issue_boxes']++;
+                } else {
+                    $stats['flash_boxes']++;
+                }
+            }
 
             // Accumulate unique-box stats
             if ($serviceCount > 0) {
@@ -277,14 +340,6 @@ class OperatorController extends Controller
             if ($opCheckouts->count() > 0 || $isCurrentlyDelivered) {
                 $stats['checked_out_boxes']++;
                 $stats['total_checkout_entries'] += $opCheckouts->count();
-            }
-            if ($isDeadBox) {
-                $stats['dead_boxes']++;
-                if ($box->stb_status === 'software_issue' || ($everSoftwareIssue && $box->stb_status !== 'flash')) {
-                    $stats['software_issue_boxes']++;
-                } else {
-                    $stats['flash_boxes']++;
-                }
             }
             if ($everSentToPud) {
                 $stats['sent_to_pud']++;
@@ -441,6 +496,9 @@ class OperatorController extends Controller
                 'status_badge_class' => $statusMeta['badge_class'],
                 'is_delivered' => $isCurrentlyDelivered,
                 'is_dead' => $isDeadBox,
+                'dead_category' => $deadCategory,
+                'dead_box_date' => $deadBoxDate,
+                'holder_label' => $isCurrentlyDelivered ? ('Operator (' . $operator->operator_name . ')') : 'Service Centre / Office',
                 'ever_sent_to_pud' => $everSentToPud,
                 'has_completed_service' => $hasCompletedService,
                 'latest_checkin' => $latestCheckin,
@@ -515,6 +573,8 @@ class OperatorController extends Controller
                 return match ($statusFilter) {
                     'in_house' => !$row->is_delivered,
                     'dead_box' => $row->is_dead,
+                    'dead_box_office' => $row->is_dead && $row->dead_category === 'office',
+                    'dead_box_operator' => $row->is_dead && $row->dead_category === 'operator',
                     'sent_to_pud_all' => $row->ever_sent_to_pud,
                     'service_completed' => $row->has_completed_service,
                     'serviced' => $row->service_count > 0,

@@ -217,16 +217,30 @@
                 </a>
             </div>
 
-            <!-- 7. Dead Boxes -->
+            <!-- 7A. Dead Box - Kept in Office -->
             <div class="col-6 col-md-4 col-xl-3">
-                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'history', 'status' => 'dead_box']) }}" class="op-stat-card">
+                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'history', 'status' => 'dead_box_office']) }}" class="op-stat-card border-danger border-opacity-25">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                        <div class="small fw-bold text-muted text-uppercase">Dead Boxes</div>
-                        <span class="op-stat-icon bg-danger-subtle text-danger"><i class="bi bi-x-octagon-fill"></i></span>
+                        <div class="small fw-bold text-danger text-uppercase">Dead Box – Kept in Office</div>
+                        <span class="op-stat-icon bg-danger-subtle text-danger"><i class="bi bi-building-exclamation"></i></span>
                     </div>
                     <div>
-                        <div class="op-stat-value text-danger">{{ number_format($stats['dead_boxes']) }}</div>
-                        <div class="small text-muted mt-1">Flash: {{ $stats['flash_boxes'] }} • Software: {{ $stats['software_issue_boxes'] }}</div>
+                        <div class="op-stat-value text-danger">{{ number_format($stats['dead_boxes_office']) }}</div>
+                        <div class="small text-muted mt-1">Flash: {{ $stats['dead_office_flash'] }} • Software: {{ $stats['dead_office_software'] }}</div>
+                    </div>
+                </a>
+            </div>
+
+            <!-- 7B. Dead Box - In Operator Handle -->
+            <div class="col-6 col-md-4 col-xl-3">
+                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'history', 'status' => 'dead_box_operator']) }}" class="op-stat-card border-warning border-opacity-50">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <div class="small fw-bold text-dark text-uppercase">Dead Box – In Operator Handle</div>
+                        <span class="op-stat-icon bg-warning-subtle text-dark"><i class="bi bi-person-exclamation"></i></span>
+                    </div>
+                    <div>
+                        <div class="op-stat-value text-dark">{{ number_format($stats['dead_boxes_operator']) }}</div>
+                        <div class="small text-muted mt-1">Flash: {{ $stats['dead_operator_flash'] }} • Software: {{ $stats['dead_operator_software'] }}</div>
                     </div>
                 </a>
             </div>
@@ -243,6 +257,73 @@
                         <div class="small text-muted mt-1">{{ number_format($stats['currently_at_pud']) }} currently at Pudukkad</div>
                     </div>
                 </a>
+            </div>
+        </div>
+
+        <!-- Dead Box Location Summary Card (Kept in Office + In Operator Handle = Total Dead Boxes) -->
+        <div class="kv-card mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 border-bottom pb-2">
+                <h5 class="fw-bold m-0"><i class="bi bi-x-octagon-fill text-danger me-2"></i> Dead Box Summary (Office vs Operator Handle)</h5>
+                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 fs-7">
+                    Total Dead Boxes: <strong>{{ number_format($stats['dead_boxes']) }}</strong>
+                    ({{ number_format($stats['dead_boxes_office']) }} Office + {{ number_format($stats['dead_boxes_operator']) }} Operator)
+                </span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Dead Box Category</th>
+                            <th class="text-center">Flash</th>
+                            <th class="text-center">Software Issue</th>
+                            <th class="text-end">Count</th>
+                            <th class="text-end" style="width: 130px;">Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="fw-bold">
+                                <i class="bi bi-building-fill text-danger me-1"></i> Dead Box – Kept in Office
+                                <span class="text-muted fw-normal small ms-1">(Retained at Service Centre, Not Checked Out)</span>
+                            </td>
+                            <td class="text-center">{{ number_format($stats['dead_office_flash']) }}</td>
+                            <td class="text-center">{{ number_format($stats['dead_office_software']) }}</td>
+                            <td class="text-end"><span class="badge bg-danger rounded-pill px-3 fs-7">{{ number_format($stats['dead_boxes_office']) }}</span></td>
+                            <td class="text-end">
+                                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'history', 'status' => 'dead_box_office']) }}" class="btn btn-sm btn-outline-danger rounded-3 py-0 px-2">
+                                    View List
+                                </a>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="fw-bold">
+                                <i class="bi bi-person-fill-check text-warning-emphasis me-1"></i> Dead Box – In Operator Handle
+                                <span class="text-muted fw-normal small ms-1">(Checked Out / Returned to Operator)</span>
+                            </td>
+                            <td class="text-center">{{ number_format($stats['dead_operator_flash']) }}</td>
+                            <td class="text-center">{{ number_format($stats['dead_operator_software']) }}</td>
+                            <td class="text-end"><span class="badge bg-warning text-dark rounded-pill px-3 fs-7">{{ number_format($stats['dead_boxes_operator']) }}</span></td>
+                            <td class="text-end">
+                                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'history', 'status' => 'dead_box_operator']) }}" class="btn btn-sm btn-outline-dark rounded-3 py-0 px-2">
+                                    View List
+                                </a>
+                            </td>
+                        </tr>
+                    </tbody>
+                    <tfoot class="table-light fw-bold">
+                        <tr>
+                            <td>Total Dead Boxes <span class="text-muted fw-normal small">(Kept in Office + In Operator Handle)</span></td>
+                            <td class="text-center">{{ number_format($stats['flash_boxes']) }}</td>
+                            <td class="text-center">{{ number_format($stats['software_issue_boxes']) }}</td>
+                            <td class="text-end"><span class="badge bg-dark rounded-pill px-3 fs-7">{{ number_format($stats['dead_boxes']) }}</span></td>
+                            <td class="text-end">
+                                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'history', 'status' => 'dead_box']) }}" class="btn btn-sm btn-dark rounded-3 py-0 px-2">
+                                    View All
+                                </a>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
             </div>
         </div>
 
@@ -396,11 +477,15 @@
                     <label class="form-label small fw-bold mb-1">Status</label>
                     <select name="status" class="form-select form-select-sm form-select-kv">
                         <option value="">All Statuses</option>
+                        <optgroup label="Dead Box Categories">
+                            <option value="dead_box_office" {{ request('status') == 'dead_box_office' ? 'selected' : '' }}>Dead Box – Kept in Office ({{ $stats['dead_boxes_office'] }})</option>
+                            <option value="dead_box_operator" {{ request('status') == 'dead_box_operator' ? 'selected' : '' }}>Dead Box – In Operator Handle ({{ $stats['dead_boxes_operator'] }})</option>
+                            <option value="dead_box" {{ request('status') == 'dead_box' ? 'selected' : '' }}>Total Dead Boxes ({{ $stats['dead_boxes'] }})</option>
+                        </optgroup>
                         <optgroup label="Quick Groups">
                             <option value="in_house" {{ request('status') == 'in_house' ? 'selected' : '' }}>Currently In-House</option>
                             <option value="serviced" {{ request('status') == 'serviced' ? 'selected' : '' }}>Has Service Records</option>
                             <option value="service_completed" {{ request('status') == 'service_completed' ? 'selected' : '' }}>Service Completed</option>
-                            <option value="dead_box" {{ request('status') == 'dead_box' ? 'selected' : '' }}>Dead Boxes (All)</option>
                             <option value="sent_to_pud_all" {{ request('status') == 'sent_to_pud_all' ? 'selected' : '' }}>Sent to Pudukkad (All)</option>
                         </optgroup>
                         <optgroup label="Current Box Status">
@@ -442,6 +527,40 @@
             </form>
         </div>
 
+        @php
+            $isDeadBoxView = in_array(request('status'), ['dead_box', 'dead_box_office', 'dead_box_operator'], true);
+        @endphp
+
+        @if($isDeadBoxView)
+        <!-- Dead Box Quick Category Switcher -->
+        <div class="alert alert-light border rounded-3 mb-3 py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="fw-bold small text-danger">
+                <i class="bi bi-x-octagon-fill me-1"></i>
+                @if(request('status') === 'dead_box_office')
+                    Viewing: Dead Box – Kept in Office
+                @elseif(request('status') === 'dead_box_operator')
+                    Viewing: Dead Box – In Operator Handle
+                @else
+                    Viewing: All Dead Boxes
+                @endif
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'history', 'status' => 'dead_box_office']) }}"
+                   class="btn btn-sm {{ request('status') === 'dead_box_office' ? 'btn-danger' : 'btn-outline-danger' }} rounded-3">
+                    Kept in Office ({{ $stats['dead_boxes_office'] }})
+                </a>
+                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'history', 'status' => 'dead_box_operator']) }}"
+                   class="btn btn-sm {{ request('status') === 'dead_box_operator' ? 'btn-warning text-dark fw-bold' : 'btn-outline-dark' }} rounded-3">
+                    In Operator Handle ({{ $stats['dead_boxes_operator'] }})
+                </a>
+                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'history', 'status' => 'dead_box']) }}"
+                   class="btn btn-sm {{ request('status') === 'dead_box' ? 'btn-dark' : 'btn-outline-secondary' }} rounded-3">
+                    Total Dead ({{ $stats['dead_boxes'] }})
+                </a>
+            </div>
+        </div>
+        @endif
+
         <!-- Complete STB Box History Table -->
         <div class="kv-table-wrapper">
             <div class="table-responsive">
@@ -451,10 +570,18 @@
                             <th style="width: 45px;">#</th>
                             <th>Barcode Number</th>
                             <th>Box Model</th>
-                            <th>Check-in Date</th>
-                            <th>Check-out Date</th>
-                            <th>Current Status</th>
-                            <th>Service & QC Details</th>
+                            @if($isDeadBoxView)
+                                <th>Dead Box Date</th>
+                                <th>Checkout Date</th>
+                                <th>Current Location / Holder</th>
+                                <th>Current Status</th>
+                            @else
+                                <th>Check-in Date</th>
+                                <th>Check-out Date</th>
+                                <th>Current Location / Holder</th>
+                                <th>Current Status</th>
+                                <th>Service & QC Details</th>
+                            @endif
                             <th class="text-end" style="min-width: 145px;">Action</th>
                         </tr>
                     </thead>
@@ -479,70 +606,129 @@
                                     <span class="badge bg-secondary-subtle text-secondary" style="font-size: 0.68rem;">{{ $row->model_code }}</span>
                                 @endif
                             </td>
-                            <td>
-                                @if($row->latest_checkin)
-                                    <div class="fw-semibold text-dark">{{ \Carbon\Carbon::parse($row->latest_checkin->checkin_date)->format('d M Y') }}</div>
-                                    <div class="small">
-                                        <a href="{{ route('stb-checkin.show', $row->latest_checkin->voucher_id) }}" class="text-muted text-decoration-none">
-                                            {{ $row->latest_checkin->voucher_number }}
-                                        </a>
-                                        @if($row->checkin_count > 1)
-                                            <span class="badge bg-primary-subtle text-primary ms-1" style="font-size: 0.65rem;">{{ $row->checkin_count }}x</span>
-                                        @endif
-                                    </div>
-                                @else
-                                    <span class="text-muted small">Direct Entry</span>
-                                @endif
-                            </td>
-                            <td>
-                                @if($row->latest_checkout)
-                                    <div class="fw-semibold text-dark">{{ \Carbon\Carbon::parse($row->latest_checkout->checkout_date)->format('d M Y') }}</div>
-                                    <div class="small">
-                                        <a href="{{ route('stb-checkout.show', $row->latest_checkout->voucher_id) }}" class="text-muted text-decoration-none">
-                                            {{ $row->latest_checkout->voucher_number }}
-                                        </a>
-                                        @if($row->checkout_count > 1)
-                                            <span class="badge bg-info-subtle text-info ms-1" style="font-size: 0.65rem;">{{ $row->checkout_count }}x</span>
-                                        @endif
-                                    </div>
-                                @else
-                                    <span class="badge bg-light text-muted border" style="font-size: 0.72rem;">In-House</span>
-                                @endif
-                            </td>
-                            <td>
-                                <span class="badge {{ $row->status_badge_class }} rounded-pill px-2 py-1 fw-bold" style="font-size: 0.72rem;">
-                                    {{ $row->status_label }}
-                                </span>
-                                @if($row->is_delivered && in_array($row->raw_status, ['flash', 'software_issue', 'tested_ok'], true))
-                                    <div class="text-muted mt-1" style="font-size: 0.68rem;">
-                                        Condition: <strong>{{ ucfirst(str_replace('_', ' ', $row->raw_status)) }}</strong>
-                                    </div>
-                                @endif
-                            </td>
-                            <td>
-                                @if($row->latest_service)
-                                    <div class="fw-semibold text-dark small">
-                                        {{ $row->latest_service_action }}
-                                        @if($row->service_count > 1)
-                                            <span class="badge bg-warning-subtle text-dark border ms-1" style="font-size: 0.65rem;">{{ $row->service_count }} jobs</span>
-                                        @endif
-                                    </div>
-                                    <div class="text-muted" style="font-size: 0.72rem;">
-                                        <i class="bi bi-person me-1"></i>{{ $row->latest_service->technician->name ?? 'Technician' }}
-                                        • {{ \Carbon\Carbon::parse($row->latest_service->service_date)->format('d M Y') }}
-                                    </div>
-                                @else
-                                    <span class="text-muted small">No service yet</span>
-                                @endif
 
-                                @if($row->latest_qc)
-                                    <div class="mt-1" style="font-size: 0.7rem;">
-                                        <span class="badge {{ $row->latest_qc->qc_status === 'tested_ok' ? 'bg-success-subtle text-success' : ($row->latest_qc->qc_status === 'flash' ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-dark') }} border">
-                                            QC: {{ ucfirst(str_replace('_', ' ', $row->latest_qc->qc_status)) }} ({{ \Carbon\Carbon::parse($row->latest_qc->qc_date)->format('d M') }})
+                            @if($isDeadBoxView)
+                                <td>
+                                    @if($row->dead_box_date)
+                                        <div class="fw-semibold text-danger">{{ \Carbon\Carbon::parse($row->dead_box_date)->format('d M Y') }}</div>
+                                        @if($row->latest_service)
+                                            <div class="text-muted" style="font-size: 0.72rem;">{{ $row->latest_service->technician->name ?? 'Technician' }}</div>
+                                        @endif
+                                    @else
+                                        <span class="text-muted small">N/A</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($row->is_delivered && $row->latest_checkout)
+                                        <div class="fw-semibold text-dark">{{ \Carbon\Carbon::parse($row->latest_checkout->checkout_date)->format('d M Y') }}</div>
+                                        <div class="small">
+                                            <a href="{{ route('stb-checkout.show', $row->latest_checkout->voucher_id) }}" class="text-muted text-decoration-none">
+                                                {{ $row->latest_checkout->voucher_number }}
+                                            </a>
+                                        </div>
+                                    @else
+                                        <span class="badge bg-light text-muted border" style="font-size: 0.72rem;">Not Checked Out</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($row->dead_category === 'operator')
+                                        <span class="badge bg-warning-subtle text-dark border border-warning rounded-pill px-2 py-1 fw-semibold" style="font-size: 0.72rem;">
+                                            <i class="bi bi-person-fill me-1"></i> Operator Handle ({{ $operator->operator_name }})
                                         </span>
-                                    </div>
-                                @endif
-                            </td>
+                                    @else
+                                        <span class="badge bg-danger-subtle text-danger border border-danger rounded-pill px-2 py-1 fw-semibold" style="font-size: 0.72rem;">
+                                            <i class="bi bi-building-fill me-1"></i> Kept in Office (Service Centre)
+                                        </span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <span class="badge {{ $row->status_badge_class }} rounded-pill px-2 py-1 fw-bold" style="font-size: 0.72rem;">
+                                        {{ $row->status_label }}
+                                    </span>
+                                    @if($row->is_delivered && in_array($row->raw_status, ['flash', 'software_issue'], true))
+                                        <div class="text-danger mt-1" style="font-size: 0.68rem;">
+                                            Dead Type: <strong>{{ $row->raw_status === 'software_issue' ? 'Software Issue' : 'Flash' }}</strong>
+                                        </div>
+                                    @endif
+                                </td>
+                            @else
+                                <td>
+                                    @if($row->latest_checkin)
+                                        <div class="fw-semibold text-dark">{{ \Carbon\Carbon::parse($row->latest_checkin->checkin_date)->format('d M Y') }}</div>
+                                        <div class="small">
+                                            <a href="{{ route('stb-checkin.show', $row->latest_checkin->voucher_id) }}" class="text-muted text-decoration-none">
+                                                {{ $row->latest_checkin->voucher_number }}
+                                            </a>
+                                            @if($row->checkin_count > 1)
+                                                <span class="badge bg-primary-subtle text-primary ms-1" style="font-size: 0.65rem;">{{ $row->checkin_count }}x</span>
+                                            @endif
+                                        </div>
+                                    @else
+                                        <span class="text-muted small">Direct Entry</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($row->latest_checkout)
+                                        <div class="fw-semibold text-dark">{{ \Carbon\Carbon::parse($row->latest_checkout->checkout_date)->format('d M Y') }}</div>
+                                        <div class="small">
+                                            <a href="{{ route('stb-checkout.show', $row->latest_checkout->voucher_id) }}" class="text-muted text-decoration-none">
+                                                {{ $row->latest_checkout->voucher_number }}
+                                            </a>
+                                            @if($row->checkout_count > 1)
+                                                <span class="badge bg-info-subtle text-info ms-1" style="font-size: 0.65rem;">{{ $row->checkout_count }}x</span>
+                                            @endif
+                                        </div>
+                                    @else
+                                        <span class="badge bg-light text-muted border" style="font-size: 0.72rem;">In-House</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($row->is_delivered)
+                                        <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-2 py-1" style="font-size: 0.7rem;">
+                                            <i class="bi bi-person-fill me-1"></i> Operator Handle
+                                        </span>
+                                    @else
+                                        <span class="badge bg-secondary-subtle text-dark border border-secondary-subtle rounded-pill px-2 py-1" style="font-size: 0.7rem;">
+                                            <i class="bi bi-building-fill me-1"></i> Service Centre / Office
+                                        </span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <span class="badge {{ $row->status_badge_class }} rounded-pill px-2 py-1 fw-bold" style="font-size: 0.72rem;">
+                                        {{ $row->status_label }}
+                                    </span>
+                                    @if($row->is_delivered && in_array($row->raw_status, ['flash', 'software_issue', 'tested_ok'], true))
+                                        <div class="text-muted mt-1" style="font-size: 0.68rem;">
+                                            Condition: <strong>{{ ucfirst(str_replace('_', ' ', $row->raw_status)) }}</strong>
+                                        </div>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($row->latest_service)
+                                        <div class="fw-semibold text-dark small">
+                                            {{ $row->latest_service_action }}
+                                            @if($row->service_count > 1)
+                                                <span class="badge bg-warning-subtle text-dark border ms-1" style="font-size: 0.65rem;">{{ $row->service_count }} jobs</span>
+                                            @endif
+                                        </div>
+                                        <div class="text-muted" style="font-size: 0.72rem;">
+                                            <i class="bi bi-person me-1"></i>{{ $row->latest_service->technician->name ?? 'Technician' }}
+                                            • {{ \Carbon\Carbon::parse($row->latest_service->service_date)->format('d M Y') }}
+                                        </div>
+                                    @else
+                                        <span class="text-muted small">No service yet</span>
+                                    @endif
+
+                                    @if($row->latest_qc)
+                                        <div class="mt-1" style="font-size: 0.7rem;">
+                                            <span class="badge {{ $row->latest_qc->qc_status === 'tested_ok' ? 'bg-success-subtle text-success' : ($row->latest_qc->qc_status === 'flash' ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-dark') }} border">
+                                                QC: {{ ucfirst(str_replace('_', ' ', $row->latest_qc->qc_status)) }} ({{ \Carbon\Carbon::parse($row->latest_qc->qc_date)->format('d M') }})
+                                            </span>
+                                        </div>
+                                    @endif
+                                </td>
+                            @endif
+
                             <td class="text-end text-nowrap">
                                 <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 me-1" data-bs-toggle="modal" data-bs-target="#boxTimelineModal{{ $row->id }}" title="Quick Lifecycle Timeline">
                                     <i class="bi bi-list-ul"></i> Timeline
@@ -554,7 +740,7 @@
                         </tr>
                         @empty
                         <tr>
-                            <td colspan="8" class="text-center text-muted py-5">
+                            <td colspan="{{ $isDeadBoxView ? 8 : 9 }}" class="text-center text-muted py-5">
                                 <i class="bi bi-inbox fs-2 d-block mb-2 opacity-50"></i>
                                 No STB boxes found matching the selected filters for {{ $operator->operator_name }}.
                             </td>
