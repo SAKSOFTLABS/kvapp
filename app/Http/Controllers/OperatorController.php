@@ -17,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Exception;
 
 class OperatorController extends Controller
@@ -77,6 +78,9 @@ class OperatorController extends Controller
                 ->whereIn('id', $operatorBoxIds)
                 ->get();
 
+        $hasCheckinItemStatus = Schema::hasColumn('checkin_voucher_items', 'stb_status');
+        $hasCheckoutItemStatus = Schema::hasColumn('checkout_voucher_items', 'stb_status');
+
         $allCheckinsByBox = empty($operatorBoxIds)
             ? collect()
             : DB::table('checkin_voucher_items')
@@ -86,7 +90,7 @@ class OperatorController extends Controller
                 ->select(
                     'checkin_voucher_items.id as item_id',
                     'checkin_voucher_items.set_top_box_id',
-                    'checkin_voucher_items.stb_status as item_status',
+                    $hasCheckinItemStatus ? 'checkin_voucher_items.stb_status as item_status' : DB::raw('NULL as item_status'),
                     'checkin_voucher_items.created_at as item_created_at',
                     'checkin_vouchers.id as voucher_id',
                     'checkin_vouchers.voucher_number',
@@ -109,7 +113,7 @@ class OperatorController extends Controller
                 ->select(
                     'checkout_voucher_items.id as item_id',
                     'checkout_voucher_items.set_top_box_id',
-                    'checkout_voucher_items.stb_status as item_status',
+                    $hasCheckoutItemStatus ? 'checkout_voucher_items.stb_status as item_status' : DB::raw('NULL as item_status'),
                     'checkout_voucher_items.created_at as item_created_at',
                     'checkout_vouchers.id as voucher_id',
                     'checkout_vouchers.voucher_number',
