@@ -623,10 +623,72 @@ class OperatorController extends Controller
         // Box models dropdown (prioritizing models used by this operator, plus active models)
         $boxModels = BoxModel::where('status', 'active')->orderBy('model_name')->get();
 
-        // Automatically open Box History tab if any history filter/search/page/tab param is active
-        $hasHistoryFilter = $request->anyFilled(['search', 'box_model_id', 'status', 'date_from', 'date_to', 'sort']) || $request->has('page');
-        $activeTab = $request->get('tab', $hasHistoryFilter ? 'history' : 'overview');
-        if (!in_array($activeTab, ['overview', 'history'], true)) {
+        // 6. Voucher-Wise Check-In Details for this operator
+        $checkinVoucherQuery = CheckinVoucher::with(['creator', 'items.setTopBox.boxModel'])
+            ->where('operator_id', $operator->id);
+
+        if ($request->filled('ci_search')) {
+            $ciSearch = trim($request->ci_search);
+            $checkinVoucherQuery->where(function ($q) use ($ciSearch) {
+                $q->where('voucher_number', 'like', "%{$ciSearch}%")
+                  ->orWhere('remarks', 'like', "%{$ciSearch}%")
+                  ->orWhereHas('items', function ($iq) use ($ciSearch) {
+                      $iq->where('barcode_number', 'like', "%{$ciSearch}%");
+                  });
+            });
+        }
+        if ($request->filled('ci_date_from')) {
+            $checkinVoucherQuery->whereDate('checkin_date', '>=', $request->ci_date_from);
+        }
+        if ($request->filled('ci_date_to')) {
+            $checkinVoucherQuery->whereDate('checkin_date', '<=', $request->ci_date_to);
+        }
+
+        $checkinVouchers = $checkinVoucherQuery
+            ->orderBy('checkin_date', 'desc')
+            ->orderBy('id', 'desc')
+            ->paginate(15, ['*'], 'ci_page')
+            ->withQueryString();
+
+        // 7. Voucher-Wise Check-Out Details for this operator
+        $checkoutVoucherQuery = CheckoutVoucher::with(['creator', 'items.setTopBox.boxModel'])
+            ->where('operator_id', $operator->id);
+
+        if ($request->filled('co_search')) {
+            $coSearch = trim($request->co_search);
+            $checkoutVoucherQuery->where(function ($q) use ($coSearch) {
+                $q->where('voucher_number', 'like', "%{$coSearch}%")
+                  ->orWhere('remarks', 'like', "%{$coSearch}%")
+                  ->orWhereHas('items', function ($iq) use ($coSearch) {
+                      $iq->where('barcode_number', 'like', "%{$coSearch}%");
+                  });
+            });
+        }
+        if ($request->filled('co_date_from')) {
+            $checkoutVoucherQuery->whereDate('checkout_date', '>=', $request->co_date_from);
+        }
+        if ($request->filled('co_date_to')) {
+            $checkoutVoucherQuery->whereDate('checkout_date', '<=', $request->co_date_to);
+        }
+
+        $checkoutVouchers = $checkoutVoucherQuery
+            ->orderBy('checkout_date', 'desc')
+            ->orderBy('id', 'desc')
+            ->paginate(15, ['*'], 'co_page')
+            ->withQueryString();
+
+        // Automatically open relevant tab based on query params
+        $defaultTab = 'overview';
+        if ($request->anyFilled(['ci_search', 'ci_date_from', 'ci_date_to']) || $request->has('ci_page')) {
+            $defaultTab = 'checkin_vouchers';
+        } elseif ($request->anyFilled(['co_search', 'co_date_from', 'co_date_to']) || $request->has('co_page')) {
+            $defaultTab = 'checkout_vouchers';
+        } elseif ($request->anyFilled(['search', 'box_model_id', 'status', 'date_from', 'date_to', 'sort']) || $request->has('page')) {
+            $defaultTab = 'history';
+        }
+
+        $activeTab = $request->get('tab', $defaultTab);
+        if (!in_array($activeTab, ['overview', 'history', 'checkin_vouchers', 'checkout_vouchers'], true)) {
             $activeTab = 'overview';
         }
 
@@ -637,6 +699,8 @@ class OperatorController extends Controller
             'modelCounts',
             'boxHistory',
             'boxModels',
+            'checkinVouchers',
+            'checkoutVouchers',
             'activeTab',
             'sort'
         ));

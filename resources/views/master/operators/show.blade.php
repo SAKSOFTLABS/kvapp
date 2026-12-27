@@ -124,6 +124,18 @@
             <span class="badge {{ $activeTab === 'history' ? 'bg-light text-primary' : 'bg-primary-subtle text-primary' }} ms-1">{{ $boxHistory->total() }}</span>
         </button>
     </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link {{ $activeTab === 'checkin_vouchers' ? 'active' : '' }}" id="checkin-vouchers-tab" data-bs-toggle="pill" data-bs-target="#checkin-vouchers-pane" type="button" role="tab">
+            <i class="bi bi-box-arrow-in-down me-1"></i> Check-In Vouchers
+            <span class="badge {{ $activeTab === 'checkin_vouchers' ? 'bg-light text-primary' : 'bg-info-subtle text-info' }} ms-1">{{ $stats['total_checkin_vouchers'] }}</span>
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link {{ $activeTab === 'checkout_vouchers' ? 'active' : '' }}" id="checkout-vouchers-tab" data-bs-toggle="pill" data-bs-target="#checkout-vouchers-pane" type="button" role="tab">
+            <i class="bi bi-box-arrow-up-right me-1"></i> Check-Out Vouchers
+            <span class="badge {{ $activeTab === 'checkout_vouchers' ? 'bg-light text-primary' : 'bg-success-subtle text-success' }} ms-1">{{ $stats['total_checkout_vouchers'] }}</span>
+        </button>
+    </li>
 </ul>
 
 <div class="tab-content" id="operatorDashboardTabContent">
@@ -175,44 +187,30 @@
                 </a>
             </div>
 
-            <!-- 4. Currently In-House -->
+            <!-- 4. Checked-In Boxes (Opens Voucher-Wise Check-In Details) -->
             <div class="col-6 col-md-4 col-xl-3">
-                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'history', 'status' => 'in_house']) }}" class="op-stat-card">
-                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                        <div class="small fw-bold text-muted text-uppercase">Currently In-House</div>
-                        <span class="op-stat-icon bg-indigo-subtle text-primary" style="background: rgba(99, 102, 241, 0.14); color: #4f46e5 !important;"><i class="bi bi-house-door-fill"></i></span>
-                    </div>
-                    <div>
-                        <div class="op-stat-value" style="color: #4f46e5;">{{ number_format($stats['currently_in_house']) }}</div>
-                        <div class="small text-muted mt-1">Inside service centre right now</div>
-                    </div>
-                </a>
-            </div>
-
-            <!-- 5. Checked-In Boxes -->
-            <div class="col-6 col-md-4 col-xl-3">
-                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'history', 'sort' => 'checkin_desc']) }}" class="op-stat-card">
+                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'checkin_vouchers']) }}" class="op-stat-card">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                         <div class="small fw-bold text-muted text-uppercase">Checked-In Boxes</div>
                         <span class="op-stat-icon bg-info-subtle text-info"><i class="bi bi-box-arrow-in-down"></i></span>
                     </div>
                     <div>
                         <div class="op-stat-value text-info">{{ number_format($stats['checked_in_boxes']) }}</div>
-                        <div class="small text-muted mt-1">{{ number_format($stats['total_checkin_vouchers']) }} voucher(s) • {{ number_format($stats['total_checkin_entries']) }} intake(s)</div>
+                        <div class="small text-muted mt-1">{{ number_format($stats['total_checkin_vouchers']) }} voucher(s) • Click for voucher details</div>
                     </div>
                 </a>
             </div>
 
-            <!-- 6. Checked-Out Boxes -->
+            <!-- 5. Checked-Out Boxes (Opens Voucher-Wise Check-Out Details) -->
             <div class="col-6 col-md-4 col-xl-3">
-                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'history', 'status' => 'delivered']) }}" class="op-stat-card">
+                <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'checkout_vouchers']) }}" class="op-stat-card">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                         <div class="small fw-bold text-muted text-uppercase">Checked-Out Boxes</div>
                         <span class="op-stat-icon bg-success-subtle text-success"><i class="bi bi-box-arrow-up-right"></i></span>
                     </div>
                     <div>
                         <div class="op-stat-value text-success">{{ number_format($stats['checked_out_boxes']) }}</div>
-                        <div class="small text-muted mt-1">{{ number_format($stats['currently_delivered_boxes']) }} currently out • {{ number_format($stats['total_checkout_vouchers']) }} voucher(s)</div>
+                        <div class="small text-muted mt-1">{{ number_format($stats['total_checkout_vouchers']) }} voucher(s) • Click for voucher details</div>
                     </div>
                 </a>
             </div>
@@ -760,7 +758,387 @@
             </div>
         </div>
     </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 3: CHECK-IN VOUCHERS (VOUCHER-WISE)    -->
+    <!-- ========================================== -->
+    <div class="tab-pane fade {{ $activeTab === 'checkin_vouchers' ? 'show active' : '' }}" id="checkin-vouchers-pane" role="tabpanel">
+        <!-- Summary & Filter Bar -->
+        <div class="kv-card mb-4 p-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+                <h5 class="fw-bold m-0"><i class="bi bi-box-arrow-in-down text-info me-2"></i> Check-In Vouchers — {{ $operator->operator_name }}</h5>
+                <div class="d-flex flex-wrap gap-2">
+                    <span class="badge bg-info-subtle text-info border border-info-subtle px-3 py-2 fs-7">{{ number_format($stats['total_checkin_vouchers']) }} Vouchers</span>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fs-7">{{ number_format($stats['total_checkin_entries']) }} Total Boxes In ({{ number_format($stats['checked_in_boxes']) }} Unique)</span>
+                </div>
+            </div>
+
+            <form action="{{ route('operators.show', $operator->id) }}" method="GET" class="row g-2 align-items-end">
+                <input type="hidden" name="tab" value="checkin_vouchers">
+                <div class="col-12 col-md-4">
+                    <label class="form-label small fw-bold mb-1">Search Voucher / Barcode / Remarks</label>
+                    <input type="text" name="ci_search" class="form-control form-control-sm form-control-kv" placeholder="Voucher #, barcode..." value="{{ request('ci_search') }}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">From Date</label>
+                    <input type="date" name="ci_date_from" class="form-control form-control-sm form-control-kv" value="{{ request('ci_date_from') }}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">To Date</label>
+                    <input type="date" name="ci_date_to" class="form-control form-control-sm form-control-kv" value="{{ request('ci_date_to') }}">
+                </div>
+                <div class="col-12 col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm btn-kv-primary flex-fill">Filter</button>
+                    <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'checkin_vouchers']) }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+                </div>
+            </form>
+        </div>
+
+        <div class="kv-table-wrapper">
+            <div class="table-responsive">
+                <table class="kv-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 45px;">#</th>
+                            <th>Voucher Number</th>
+                            <th>Check-In Date</th>
+                            <th class="text-center">Boxes</th>
+                            <th>Box Models Breakdown</th>
+                            <th>Created By / Remarks</th>
+                            <th class="text-end" style="min-width: 240px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($checkinVouchers as $idx => $cv)
+                        @php
+                            $ciModelCounts = [];
+                            foreach ($cv->items as $ciItem) {
+                                $mName = $ciItem->setTopBox && $ciItem->setTopBox->boxModel
+                                    ? $ciItem->setTopBox->boxModel->model_name
+                                    : ($ciItem->setTopBox->box_name ?? 'Unknown');
+                                $ciModelCounts[$mName] = ($ciModelCounts[$mName] ?? 0) + 1;
+                            }
+                        @endphp
+                        <tr>
+                            <td class="text-muted fw-bold">{{ $checkinVouchers->firstItem() + $idx }}</td>
+                            <td>
+                                <a href="{{ route('stb-checkin.show', $cv->id) }}" class="fw-bold text-primary text-decoration-none font-monospace">
+                                    {{ $cv->voucher_number }}
+                                </a>
+                            </td>
+                            <td class="fw-semibold">{{ \Carbon\Carbon::parse($cv->checkin_date)->format('d M Y') }}</td>
+                            <td class="text-center">
+                                <span class="badge bg-primary-subtle text-primary rounded-pill px-3 fs-7">{{ $cv->items->count() ?: $cv->total_boxes }} Boxes</span>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-1">
+                                    @forelse($ciModelCounts as $mName => $mQty)
+                                        <span class="badge bg-light text-dark border" style="font-size: 0.72rem;">{{ $mName }} <strong>&times; {{ $mQty }}</strong></span>
+                                    @empty
+                                        <span class="text-muted small">-</span>
+                                    @endforelse
+                                </div>
+                            </td>
+                            <td>
+                                <div class="small fw-semibold">{{ $cv->creator->name ?? 'System' }}</div>
+                                @if($cv->remarks)
+                                    <div class="text-muted" style="font-size: 0.72rem;">{{ Str::limit($cv->remarks, 45) }}</div>
+                                @endif
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-info text-dark rounded-3 me-1" data-bs-toggle="modal" data-bs-target="#checkinVoucherBoxesModal{{ $cv->id }}" title="View STB Boxes in this Voucher">
+                                    <i class="bi bi-boxes me-1"></i> Boxes
+                                </button>
+                                <a href="{{ route('stb-checkin.show', $cv->id) }}" class="btn btn-sm btn-outline-secondary rounded-3 me-1" title="Open Full Voucher">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                                <a href="{{ route('stb-checkin.print', $cv->id) }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-3 me-1" title="Print Summary">
+                                    <i class="bi bi-printer"></i>
+                                </a>
+                                <a href="{{ route('stb-checkin.print-items', $cv->id) }}" target="_blank" class="btn btn-sm btn-outline-dark rounded-3" title="Print Item-Wise Details">
+                                    <i class="bi bi-card-checklist"></i>
+                                </a>
+                            </td>
+                        </tr>
+                        @empty
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-5">
+                                <i class="bi bi-inbox fs-2 d-block mb-2 opacity-50"></i>
+                                No Check-In vouchers found for {{ $operator->operator_name }}.
+                            </td>
+                        </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+            <div class="small text-muted">
+                Showing {{ $checkinVouchers->firstItem() ?? 0 }} to {{ $checkinVouchers->lastItem() ?? 0 }} of {{ $checkinVouchers->total() }} check-in voucher(s)
+            </div>
+            <div>
+                {{ $checkinVouchers->links() }}
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 4: CHECK-OUT VOUCHERS (VOUCHER-WISE)   -->
+    <!-- ========================================== -->
+    <div class="tab-pane fade {{ $activeTab === 'checkout_vouchers' ? 'show active' : '' }}" id="checkout-vouchers-pane" role="tabpanel">
+        <!-- Summary & Filter Bar -->
+        <div class="kv-card mb-4 p-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+                <h5 class="fw-bold m-0"><i class="bi bi-box-arrow-up-right text-success me-2"></i> Check-Out (Delivery) Vouchers — {{ $operator->operator_name }}</h5>
+                <div class="d-flex flex-wrap gap-2">
+                    <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fs-7">{{ number_format($stats['total_checkout_vouchers']) }} Vouchers</span>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fs-7">{{ number_format($stats['total_checkout_entries']) }} Total Boxes Out ({{ number_format($stats['checked_out_boxes']) }} Unique)</span>
+                </div>
+            </div>
+
+            <form action="{{ route('operators.show', $operator->id) }}" method="GET" class="row g-2 align-items-end">
+                <input type="hidden" name="tab" value="checkout_vouchers">
+                <div class="col-12 col-md-4">
+                    <label class="form-label small fw-bold mb-1">Search Voucher / Barcode / Remarks</label>
+                    <input type="text" name="co_search" class="form-control form-control-sm form-control-kv" placeholder="Voucher #, barcode..." value="{{ request('co_search') }}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">From Date</label>
+                    <input type="date" name="co_date_from" class="form-control form-control-sm form-control-kv" value="{{ request('co_date_from') }}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">To Date</label>
+                    <input type="date" name="co_date_to" class="form-control form-control-sm form-control-kv" value="{{ request('co_date_to') }}">
+                </div>
+                <div class="col-12 col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm btn-kv-primary flex-fill">Filter</button>
+                    <a href="{{ route('operators.show', ['id' => $operator->id, 'tab' => 'checkout_vouchers']) }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+                </div>
+            </form>
+        </div>
+
+        <div class="kv-table-wrapper">
+            <div class="table-responsive">
+                <table class="kv-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 45px;">#</th>
+                            <th>Voucher Number</th>
+                            <th>Check-Out Date</th>
+                            <th class="text-center">Boxes</th>
+                            <th>Box Models Breakdown</th>
+                            <th>Created By / Remarks</th>
+                            <th class="text-end" style="min-width: 240px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($checkoutVouchers as $idx => $ov)
+                        @php
+                            $coModelCounts = [];
+                            foreach ($ov->items as $coItem) {
+                                $mName = $coItem->setTopBox && $coItem->setTopBox->boxModel
+                                    ? $coItem->setTopBox->boxModel->model_name
+                                    : ($coItem->setTopBox->box_name ?? 'Unknown');
+                                $coModelCounts[$mName] = ($coModelCounts[$mName] ?? 0) + 1;
+                            }
+                        @endphp
+                        <tr>
+                            <td class="text-muted fw-bold">{{ $checkoutVouchers->firstItem() + $idx }}</td>
+                            <td>
+                                <a href="{{ route('stb-checkout.show', $ov->id) }}" class="fw-bold text-success text-decoration-none font-monospace">
+                                    {{ $ov->voucher_number }}
+                                </a>
+                            </td>
+                            <td class="fw-semibold">{{ \Carbon\Carbon::parse($ov->checkout_date)->format('d M Y') }}</td>
+                            <td class="text-center">
+                                <span class="badge bg-success-subtle text-success rounded-pill px-3 fs-7">{{ $ov->items->count() ?: $ov->total_boxes }} Boxes</span>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-1">
+                                    @forelse($coModelCounts as $mName => $mQty)
+                                        <span class="badge bg-light text-dark border" style="font-size: 0.72rem;">{{ $mName }} <strong>&times; {{ $mQty }}</strong></span>
+                                    @empty
+                                        <span class="text-muted small">-</span>
+                                    @endforelse
+                                </div>
+                            </td>
+                            <td>
+                                <div class="small fw-semibold">{{ $ov->creator->name ?? 'System' }}</div>
+                                @if($ov->remarks)
+                                    <div class="text-muted" style="font-size: 0.72rem;">{{ Str::limit($ov->remarks, 45) }}</div>
+                                @endif
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-success rounded-3 me-1" data-bs-toggle="modal" data-bs-target="#checkoutVoucherBoxesModal{{ $ov->id }}" title="View STB Boxes in this Delivery Voucher">
+                                    <i class="bi bi-boxes me-1"></i> Boxes
+                                </button>
+                                <a href="{{ route('stb-checkout.show', $ov->id) }}" class="btn btn-sm btn-outline-secondary rounded-3 me-1" title="Open Full Voucher">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                                <a href="{{ route('stb-checkout.print', $ov->id) }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-3 me-1" title="Print Summary">
+                                    <i class="bi bi-printer"></i>
+                                </a>
+                                <a href="{{ route('stb-checkout.print-items', $ov->id) }}" target="_blank" class="btn btn-sm btn-outline-dark rounded-3" title="Print Item-Wise Details">
+                                    <i class="bi bi-card-checklist"></i>
+                                </a>
+                            </td>
+                        </tr>
+                        @empty
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-5">
+                                <i class="bi bi-inbox fs-2 d-block mb-2 opacity-50"></i>
+                                No Check-Out vouchers found for {{ $operator->operator_name }}.
+                            </td>
+                        </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+            <div class="small text-muted">
+                Showing {{ $checkoutVouchers->firstItem() ?? 0 }} to {{ $checkoutVouchers->lastItem() ?? 0 }} of {{ $checkoutVouchers->total() }} check-out voucher(s)
+            </div>
+            <div>
+                {{ $checkoutVouchers->links() }}
+            </div>
+        </div>
+    </div>
 </div>
+
+<!-- Check-In Voucher STB Items Quick Modals -->
+@foreach($checkinVouchers as $cv)
+<div class="modal fade" id="checkinVoucherBoxesModal{{ $cv->id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-box-arrow-in-down me-2"></i> Check-In Voucher {{ $cv->voucher_number }}
+                    <span class="badge bg-light text-primary ms-2">{{ \Carbon\Carbon::parse($cv->checkin_date)->format('d M Y') }}</span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-start">
+                <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
+                    <table class="table table-sm table-hover align-middle small mb-0">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th style="width: 45px;">#</th>
+                                <th>Barcode Number</th>
+                                <th>Box Model</th>
+                                <th>Current Box Status</th>
+                                <th class="text-end">History</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($cv->items as $k => $ciItem)
+                            <tr>
+                                <td class="text-muted fw-bold">{{ $k + 1 }}</td>
+                                <td class="fw-bold font-monospace">
+                                    <a href="{{ route('reports.stb-history', ['stb_id' => $ciItem->set_top_box_id]) }}" class="text-primary text-decoration-none">
+                                        {{ $ciItem->barcode_number }}
+                                    </a>
+                                </td>
+                                <td>{{ $ciItem->setTopBox->box_name ?? 'N/A' }}</td>
+                                <td>
+                                    @if($ciItem->setTopBox)
+                                        <span class="badge {{ $ciItem->setTopBox->status_badge_class }} rounded-pill px-2">{{ $ciItem->setTopBox->status_label }}</span>
+                                    @else
+                                        <span class="text-muted">-</span>
+                                    @endif
+                                </td>
+                                <td class="text-end">
+                                    <a href="{{ route('reports.stb-history', ['stb_id' => $ciItem->set_top_box_id]) }}" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-3">
+                                        <i class="bi bi-clock-history"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer border-top-0">
+                <a href="{{ route('stb-checkin.print-items', $cv->id) }}" target="_blank" class="btn btn-outline-primary btn-sm rounded-3">
+                    <i class="bi bi-card-checklist me-1"></i> Print Item Details
+                </a>
+                <a href="{{ route('stb-checkin.show', $cv->id) }}" class="btn btn-primary btn-kv-primary btn-sm rounded-3">
+                    Open Full Voucher
+                </a>
+                <button type="button" class="btn btn-light btn-sm rounded-3" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endforeach
+
+<!-- Check-Out Voucher STB Items Quick Modals -->
+@foreach($checkoutVouchers as $ov)
+<div class="modal fade" id="checkoutVoucherBoxesModal{{ $ov->id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-box-arrow-up-right me-2"></i> Check-Out Voucher {{ $ov->voucher_number }}
+                    <span class="badge bg-light text-success ms-2">{{ \Carbon\Carbon::parse($ov->checkout_date)->format('d M Y') }}</span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-start">
+                <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
+                    <table class="table table-sm table-hover align-middle small mb-0">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th style="width: 45px;">#</th>
+                                <th>Barcode Number</th>
+                                <th>Box Model</th>
+                                <th>Box Condition / Status</th>
+                                <th class="text-end">History</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($ov->items as $k => $coItem)
+                            <tr>
+                                <td class="text-muted fw-bold">{{ $k + 1 }}</td>
+                                <td class="fw-bold font-monospace">
+                                    <a href="{{ route('reports.stb-history', ['stb_id' => $coItem->set_top_box_id]) }}" class="text-success text-decoration-none">
+                                        {{ $coItem->barcode_number }}
+                                    </a>
+                                </td>
+                                <td>{{ $coItem->setTopBox->box_name ?? 'N/A' }}</td>
+                                <td>
+                                    @if($coItem->setTopBox)
+                                        <span class="badge {{ $coItem->setTopBox->status_badge_class }} rounded-pill px-2">{{ $coItem->setTopBox->status_label }}</span>
+                                    @else
+                                        <span class="text-muted">-</span>
+                                    @endif
+                                </td>
+                                <td class="text-end">
+                                    <a href="{{ route('reports.stb-history', ['stb_id' => $coItem->set_top_box_id]) }}" class="btn btn-sm btn-outline-success py-0 px-2 rounded-3">
+                                        <i class="bi bi-clock-history"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer border-top-0">
+                <a href="{{ route('stb-checkout.print-items', $ov->id) }}" target="_blank" class="btn btn-outline-success btn-sm rounded-3">
+                    <i class="bi bi-card-checklist me-1"></i> Print Item Details
+                </a>
+                <a href="{{ route('stb-checkout.show', $ov->id) }}" class="btn btn-success btn-sm rounded-3">
+                    Open Full Voucher
+                </a>
+                <button type="button" class="btn btn-light btn-sm rounded-3" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endforeach
 
 <!-- Box Lifecycle Quick Timeline Modals -->
 @foreach($boxHistory as $row)
