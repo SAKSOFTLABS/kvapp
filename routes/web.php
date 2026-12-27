@@ -158,10 +158,11 @@ Route::middleware(['auth'])->group(function () {
 
         Route::get('/master/operators', [OperatorController::class, 'index'])->name('operators.index');
         Route::post('/master/operators', [OperatorController::class, 'store'])->name('operators.store');
-        Route::put('/master/operators/{id}', [OperatorController::class, 'update'])->name('operators.update');
-        Route::delete('/master/operators/{id}', [OperatorController::class, 'destroy'])->name('operators.destroy');
         Route::post('/master/operators/import', [OperatorController::class, 'importCsv'])->name('operators.import');
         Route::get('/master/operators/sample-csv', [OperatorController::class, 'downloadSampleCsv'])->name('operators.sample-csv');
+        Route::get('/master/operators/{id}', [OperatorController::class, 'show'])->whereNumber('id')->name('operators.show');
+        Route::put('/master/operators/{id}', [OperatorController::class, 'update'])->whereNumber('id')->name('operators.update');
+        Route::delete('/master/operators/{id}', [OperatorController::class, 'destroy'])->whereNumber('id')->name('operators.destroy');
 
         // Transactions: Stock Transfer
         Route::get('/transactions/stock-transfer', [StockTransferController::class, 'index'])->name('stock-transfer.index');

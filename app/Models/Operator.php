@@ -29,4 +29,9 @@ class Operator extends Model
     {
         return $this->hasMany(CheckinVoucher::class, 'operator_id');
     }
+
+    public function checkoutVouchers()
+    {
+        return $this->hasMany(CheckoutVoucher::class, 'operator_id');
+    }
 }

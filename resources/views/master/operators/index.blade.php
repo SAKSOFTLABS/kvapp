@@ -2,6 +2,15 @@
 
 @section('title', 'Cable Operators Master')
 
+@push('styles')
+<style>
+    .operator-profile-link:hover {
+        text-decoration: underline !important;
+        opacity: 0.88;
+    }
+</style>
+@endpush
+
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
@@ -55,8 +64,15 @@
             @forelse($operators as $op)
             <tr>
                 <td>
-                    <div class="fw-bold fs-6 text-primary">{{ $op->operator_name }}</div>
-                    <code class="badge bg-secondary-subtle text-secondary fs-8">{{ $op->operator_code }}</code>
+                    <a href="{{ route('operators.show', $op->id) }}"
+                       class="fw-bold fs-6 text-primary text-decoration-none d-inline-flex align-items-center gap-1 operator-profile-link"
+                       title="View {{ $op->operator_name }} profile & STB box history">
+                        <span>{{ $op->operator_name }}</span>
+                        <i class="bi bi-arrow-up-right-square small opacity-75"></i>
+                    </a>
+                    <div>
+                        <code class="badge bg-secondary-subtle text-secondary fs-8">{{ $op->operator_code }}</code>
+                    </div>
                 </td>
                 <td>
                     <div><i class="bi bi-person me-1 text-muted"></i> {{ $op->contact_person ?? 'N/A' }}</div>
